@@ -1,0 +1,749 @@
+-- =====================================================================
+--  JAMPA - Schema del database (Supabase / PostgreSQL)
+--  Da incollare nell'editor SQL di Supabase e premere "Run".
+--  Si può rilanciare quante volte vuoi: non cancella i dati e non duplica nulla.
+--  Crea tabelle, regole di sicurezza (RLS), funzioni e lo spazio foto.
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- 0. Tipi
+-- ---------------------------------------------------------------------
+do $$ begin create type public.ruolo as enum ('negoziante', 'utente', 'admin'); exception when duplicate_object then null; end $$;
+do $$ begin create type public.modo_target as enum ('raggio', 'comune', 'provincia', 'regione'); exception when duplicate_object then null; end $$;
+do $$ begin create type public.stato_notifica as enum ('nuova', 'aperta', 'portami'); exception when duplicate_object then null; end $$;
+do $$ begin create type public.tipo_movimento as enum ('benvenuto', 'acquisto', 'promozione', 'sponsor', 'correzione'); exception when duplicate_object then null; end $$;
+
+-- ---------------------------------------------------------------------
+-- 1. Impostazioni modificabili dall'amministratore
+-- ---------------------------------------------------------------------
+create table if not exists public.impostazioni (
+  chiave text primary key,
+  valore integer not null,
+  descrizione text
+);
+insert into public.impostazioni (chiave, valore, descrizione) values
+  ('crediti_benvenuto',      50, 'Crediti regalati a ogni nuovo negozio'),
+  ('crediti_per_persona',     1, 'Crediti spesi per ogni persona raggiunta'),
+  ('punti_acquisto_qr',      10, 'Punti all''utente quando il negoziante scansiona il QR'),
+  ('punti_apertura',          1, 'Punti all''utente quando apre una notifica'),
+  ('punti_apertura_max_gg',   5, 'Tetto giornaliero di punti per aperture'),
+  ('sponsor_costo',          50, 'Crediti per un posto sponsorizzato'),
+  ('sponsor_giorni',          7, 'Durata in giorni di un posto sponsorizzato'),
+  ('sponsor_posti',           3, 'Posti sponsorizzati nel carosello')
+on conflict (chiave) do nothing;
+
+create table if not exists public.categorie (
+  id smallint generated always as identity primary key,
+  nome text not null unique
+);
+insert into public.categorie (nome) values
+  ('Parrucchieri e estetica'), ('Abbigliamento'), ('Alimentari'), ('Ristoranti e bar'),
+  ('Auto e moto'), ('Casa e arredo'), ('Elettronica'), ('Salute e farmacia'),
+  ('Sport'), ('Ottica'), ('Fiori e regali'), ('Servizi')
+on conflict (nome) do nothing;
+
+create table if not exists public.pacchetti_crediti (
+  id smallint generated always as identity primary key,
+  nome text not null,
+  crediti integer not null check (crediti > 0),
+  prezzo_eur numeric(8,2) not null check (prezzo_eur >= 0),
+  attivo boolean not null default true
+);
+insert into public.pacchetti_crediti (nome, crediti, prezzo_eur)
+select * from (values ('Base', 100, 10), ('Plus', 500, 40), ('Pro', 1500, 99)) v
+where not exists (select 1 from public.pacchetti_crediti);
+
+create table if not exists public.premi (
+  id smallint generated always as identity primary key,
+  nome text not null,
+  punti integer not null check (punti > 0),
+  attivo boolean not null default true
+);
+insert into public.premi (nome, punti)
+select * from (values ('Borraccia Jampa', 300), ('Maglietta Jampa', 600), ('Felpa Jampa', 1000)) v
+where not exists (select 1 from public.premi);
+
+-- ---------------------------------------------------------------------
+-- 2. Profili (uno per ogni account registrato)
+-- ---------------------------------------------------------------------
+create table if not exists public.profili (
+  id uuid primary key references auth.users (id) on delete cascade,
+  ruolo public.ruolo not null default 'utente',
+  nome text not null default '',
+  email text,
+  sospeso boolean not null default false,
+  creato_il timestamptz not null default now()
+);
+
+-- Funzione di comodo: l'utente collegato è amministratore?
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profili where id = auth.uid() and ruolo = 'admin' and not sospeso);
+$$;
+
+-- Alla registrazione crea il profilo. Il ruolo arriva dall'app
+-- ('negoziante' o 'utente'); "admin" non si può mai scegliere da soli.
+create or replace function public.nuovo_account()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare r public.ruolo;
+begin
+  r := case new.raw_user_meta_data ->> 'ruolo' when 'negoziante' then 'negoziante' else 'utente' end;
+  insert into public.profili (id, ruolo, nome, email)
+  values (new.id, r, coalesce(new.raw_user_meta_data ->> 'nome', ''), new.email);
+  if r = 'utente' then
+    insert into public.preferenze_utente (utente_id) values (new.id);
+  end if;
+  return new;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 3. Negozi, prodotti, foto
+-- ---------------------------------------------------------------------
+create table if not exists public.negozi (
+  id uuid primary key default gen_random_uuid(),
+  proprietario_id uuid not null references public.profili (id) on delete cascade,
+  nome text not null check (length(nome) between 1 and 120),
+  titolare text,
+  email text,
+  telefono text,
+  categoria_id smallint references public.categorie (id),
+  indirizzo text,
+  comune text not null default 'Busto Arsizio',
+  provincia text not null default 'VA',
+  regione text not null default 'Lombardia',
+  lat double precision not null check (lat between -90 and 90),
+  lng double precision not null check (lng between -180 and 180),
+  crediti integer not null default 0 check (crediti >= 0),
+  sospeso boolean not null default false,
+  creato_il timestamptz not null default now()
+);
+create index if not exists negozi_proprietario_id_idx on public.negozi (proprietario_id);
+
+create table if not exists public.prodotti (
+  id uuid primary key default gen_random_uuid(),
+  negozio_id uuid not null references public.negozi (id) on delete cascade,
+  nome text not null check (length(nome) between 1 and 120),
+  prezzo numeric(10,2) check (prezzo >= 0),
+  descrizione text,
+  creato_il timestamptz not null default now()
+);
+create index if not exists prodotti_negozio_id_idx on public.prodotti (negozio_id);
+create index if not exists prodotti_creato_il_idx on public.prodotti (creato_il desc);
+
+-- Foto: il file sta nello spazio "foto" di Supabase, qui solo il percorso.
+-- Il percorso inizia sempre con l'id di chi carica: <id_account>/....
+create table if not exists public.foto_negozi (
+  id uuid primary key default gen_random_uuid(),
+  negozio_id uuid not null references public.negozi (id) on delete cascade,
+  percorso text not null,
+  ordine smallint not null default 0
+);
+create table if not exists public.foto_prodotti (
+  id uuid primary key default gen_random_uuid(),
+  prodotto_id uuid not null references public.prodotti (id) on delete cascade,
+  percorso text not null,
+  ordine smallint not null default 0
+);
+create table if not exists public.foto_profili (
+  id uuid primary key default gen_random_uuid(),
+  profilo_id uuid not null references public.profili (id) on delete cascade,
+  percorso text not null,
+  ordine smallint not null default 0
+);
+create index if not exists foto_negozi_negozio_id_idx on public.foto_negozi (negozio_id);
+create index if not exists foto_prodotti_prodotto_id_idx on public.foto_prodotti (prodotto_id);
+create index if not exists foto_profili_profilo_id_idx on public.foto_profili (profilo_id);
+
+-- ---------------------------------------------------------------------
+-- 4. Preferenze e posizione dell'utente (privata: la vede solo lui)
+-- ---------------------------------------------------------------------
+create table if not exists public.preferenze_utente (
+  utente_id uuid primary key references public.profili (id) on delete cascade,
+  tutte_categorie boolean not null default true,
+  notifiche boolean not null default true,
+  dalle time not null default '00:00',
+  alle  time not null default '23:59',
+  lat double precision,
+  lng double precision,
+  comune text,
+  provincia text,
+  regione text,
+  posizione_il timestamptz,
+  token_push text           -- token Firebase per le notifiche sul telefono
+);
+create table if not exists public.categorie_utente (
+  utente_id uuid not null references public.profili (id) on delete cascade,
+  categoria_id smallint not null references public.categorie (id) on delete cascade,
+  primary key (utente_id, categoria_id)
+);
+
+-- Il trigger di registrazione va creato dopo la tabella preferenze
+drop trigger if exists alla_registrazione on auth.users;
+create trigger alla_registrazione after insert on auth.users
+  for each row execute function public.nuovo_account();
+
+-- ---------------------------------------------------------------------
+-- 5. Crediti, promozioni, notifiche ricevute, punti, sponsorizzati
+-- ---------------------------------------------------------------------
+create table if not exists public.movimenti_crediti (
+  id uuid primary key default gen_random_uuid(),
+  negozio_id uuid not null references public.negozi (id) on delete cascade,
+  tipo public.tipo_movimento not null,
+  crediti integer not null,              -- + entrata, - uscita
+  euro numeric(8,2),
+  pacchetto_id smallint references public.pacchetti_crediti (id),
+  nota text,
+  creato_il timestamptz not null default now()
+);
+create index if not exists movimenti_crediti_negozio_id_creato_il_idx on public.movimenti_crediti (negozio_id, creato_il desc);
+
+create table if not exists public.promozioni (
+  id uuid primary key default gen_random_uuid(),
+  negozio_id uuid not null references public.negozi (id) on delete cascade,
+  prodotto_id uuid references public.prodotti (id) on delete set null,
+  categoria_id smallint references public.categorie (id),
+  titolo text not null check (length(titolo) between 1 and 80),
+  testo text check (length(testo) <= 500),
+  sconto smallint check (sconto between 0 and 100),
+  modo public.modo_target not null,
+  raggio_km numeric(5,2) check (raggio_km > 0 and raggio_km <= 50),
+  comune text,
+  provincia text,
+  regione text,
+  raggiunti integer not null default 0,
+  costo integer not null default 0,
+  annullata boolean not null default false,
+  creata_il timestamptz not null default now()
+);
+create index if not exists promozioni_negozio_id_creata_il_idx on public.promozioni (negozio_id, creata_il desc);
+
+create table if not exists public.notifiche (
+  id uuid primary key default gen_random_uuid(),
+  promozione_id uuid not null references public.promozioni (id) on delete cascade,
+  utente_id uuid not null references public.profili (id) on delete cascade,
+  stato public.stato_notifica not null default 'nuova',
+  codice_qr text not null unique,
+  aperta_il timestamptz,
+  acquisto_il timestamptz,
+  creata_il timestamptz not null default now(),
+  unique (promozione_id, utente_id)
+);
+create index if not exists notifiche_utente_id_creata_il_idx on public.notifiche (utente_id, creata_il desc);
+
+create table if not exists public.movimenti_punti (
+  id uuid primary key default gen_random_uuid(),
+  utente_id uuid not null references public.profili (id) on delete cascade,
+  punti integer not null,
+  motivo text not null,                  -- 'apertura', 'acquisto', 'premio', 'correzione'
+  notifica_id uuid references public.notifiche (id) on delete set null,
+  creato_il timestamptz not null default now()
+);
+create index if not exists movimenti_punti_utente_id_creato_il_idx on public.movimenti_punti (utente_id, creato_il desc);
+
+create table if not exists public.sponsorizzati (
+  id uuid primary key default gen_random_uuid(),
+  negozio_id uuid not null references public.negozi (id) on delete cascade,
+  prodotto_id uuid references public.prodotti (id) on delete set null,
+  dal timestamptz not null default now(),
+  al  timestamptz not null,
+  costo integer not null
+);
+create index if not exists sponsorizzati_al_idx on public.sponsorizzati (al);
+
+-- ---------------------------------------------------------------------
+-- 6. Funzioni di supporto
+-- ---------------------------------------------------------------------
+create or replace function public.distanza_m(lat1 double precision, lng1 double precision,
+                                             lat2 double precision, lng2 double precision)
+returns double precision language sql immutable as $$
+  select 6371000 * 2 * asin(sqrt(
+    power(sin(radians(lat2 - lat1) / 2), 2) +
+    cos(radians(lat1)) * cos(radians(lat2)) * power(sin(radians(lng2 - lng1) / 2), 2)));
+$$;
+
+create or replace function public.imp(k text)
+returns integer language sql stable security definer set search_path = public as $$
+  select valore from public.impostazioni where chiave = k;
+$$;
+
+create or replace function public.mio_negozio(n uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.negozi where id = n and proprietario_id = auth.uid());
+$$;
+
+create or replace function public.codice_qr()
+returns text language sql volatile as $$
+  select 'J-' || string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 1 + floor(random() * 32)::int, 1), '')
+  from generate_series(1, 8);
+$$;
+
+-- Controlli usati dalle regole (evitano giri circolari tra promozioni e notifiche)
+create or replace function public.ho_ricevuto(p uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.notifiche where promozione_id = p and utente_id = auth.uid());
+$$;
+create or replace function public.mia_promozione(p uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.promozioni pr join public.negozi n on n.id = pr.negozio_id
+                 where pr.id = p and n.proprietario_id = auth.uid());
+$$;
+
+-- Regalo di benvenuto: ogni nuovo negozio riceve i crediti iniziali
+create or replace function public.benvenuto_negozio()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare c integer := public.imp('crediti_benvenuto');
+begin
+  update public.negozi set crediti = crediti + c where id = new.id;
+  insert into public.movimenti_crediti (negozio_id, tipo, crediti, nota)
+  values (new.id, 'benvenuto', c, 'Crediti di benvenuto');
+  return new;
+end $$;
+drop trigger if exists crediti_benvenuto on public.negozi;
+create trigger crediti_benvenuto after insert on public.negozi
+  for each row execute function public.benvenuto_negozio();
+
+-- Solo un account "negoziante" (o l'admin) può aprire un negozio
+create or replace function public.controlla_negoziante()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() and not exists (
+       select 1 from public.profili where id = new.proprietario_id and ruolo = 'negoziante' and not sospeso) then
+    raise exception 'Solo un account negoziante può aprire un negozio';
+  end if;
+  return new;
+end $$;
+drop trigger if exists solo_negozianti on public.negozi;
+create trigger solo_negozianti before insert on public.negozi
+  for each row execute function public.controlla_negoziante();
+
+-- Chi riceverebbe una promozione (uso interno)
+create or replace function public._destinatari(n public.negozi, p_modo public.modo_target, p_km numeric,
+                                               p_comune text, p_provincia text, p_regione text, p_cat smallint)
+returns setof uuid language sql stable security definer set search_path = public as $$
+  select pu.utente_id
+  from public.preferenze_utente pu
+  join public.profili pr on pr.id = pu.utente_id and pr.ruolo = 'utente' and not pr.sospeso
+  where pu.notifiche
+    and pu.lat is not null
+    and pu.posizione_il > now() - interval '2 hours'   -- app attiva di recente
+    and (case when pu.dalle <= pu.alle
+              then (now() at time zone 'Europe/Rome')::time between pu.dalle and pu.alle
+              else (now() at time zone 'Europe/Rome')::time >= pu.dalle
+                or (now() at time zone 'Europe/Rome')::time <= pu.alle end)
+    and (pu.tutte_categorie or p_cat is null or exists (
+          select 1 from public.categorie_utente cu where cu.utente_id = pu.utente_id and cu.categoria_id = p_cat))
+    and case p_modo
+          when 'raggio'    then public.distanza_m(n.lat, n.lng, pu.lat, pu.lng) <= p_km * 1000
+          when 'comune'    then lower(pu.comune) = lower(p_comune)
+          when 'provincia' then lower(pu.provincia) = lower(p_provincia)
+          when 'regione'   then lower(pu.regione) = lower(p_regione)
+        end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- 7. Azioni dell'app (le uniche vie per toccare crediti e punti)
+-- ---------------------------------------------------------------------
+
+-- Anteprima: quante persone raggiungerei (prima di spendere crediti)
+create or replace function public.anteprima_promozione(p_negozio uuid, p_modo public.modo_target,
+  p_raggio_km numeric default 1, p_comune text default null, p_provincia text default null,
+  p_regione text default null, p_categoria smallint default null)
+returns integer language plpgsql stable security definer set search_path = public as $$
+declare n public.negozi;
+begin
+  select * into n from public.negozi where id = p_negozio;
+  if n.id is null or not (n.proprietario_id = auth.uid() or public.is_admin()) then
+    raise exception 'Negozio non tuo';
+  end if;
+  return (select count(*) from public._destinatari(n, p_modo, p_raggio_km, p_comune, p_provincia, p_regione, p_categoria));
+end $$;
+
+-- Invia la promozione: scala i crediti e crea una notifica (con QR) per ogni persona
+create or replace function public.invia_promozione(p_negozio uuid, p_titolo text, p_testo text,
+  p_sconto smallint, p_prodotto uuid, p_categoria smallint, p_modo public.modo_target,
+  p_raggio_km numeric default 1, p_comune text default null, p_provincia text default null,
+  p_regione text default null)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare n public.negozi; dest uuid[]; quanti integer; costo integer; pid uuid;
+begin
+  select * into n from public.negozi where id = p_negozio for update;
+  if n.id is null or not (n.proprietario_id = auth.uid() or public.is_admin()) then
+    raise exception 'Negozio non tuo';
+  end if;
+  if n.sospeso then raise exception 'Negozio sospeso'; end if;
+  if p_prodotto is not null and not exists (select 1 from public.prodotti where id = p_prodotto and negozio_id = n.id) then
+    raise exception 'Prodotto non di questo negozio';
+  end if;
+
+  select coalesce(array_agg(d), '{}') into dest
+    from public._destinatari(n, p_modo, p_raggio_km, p_comune, p_provincia, p_regione,
+                             coalesce(p_categoria, n.categoria_id)) d;
+  quanti := cardinality(dest);
+  if quanti = 0 then raise exception 'Nessuna persona raggiungibile adesso'; end if;
+  costo := quanti * public.imp('crediti_per_persona');
+  if n.crediti < costo then
+    raise exception 'Crediti insufficienti: servono %, ne hai %', costo, n.crediti;
+  end if;
+
+  insert into public.promozioni (negozio_id, prodotto_id, categoria_id, titolo, testo, sconto, modo,
+                                 raggio_km, comune, provincia, regione, raggiunti, costo)
+  values (n.id, p_prodotto, coalesce(p_categoria, n.categoria_id), p_titolo, p_testo, p_sconto, p_modo,
+          case when p_modo = 'raggio' then p_raggio_km end, p_comune, p_provincia, p_regione, quanti, costo)
+  returning id into pid;
+
+  insert into public.notifiche (promozione_id, utente_id, codice_qr)
+  select pid, u, public.codice_qr() from unnest(dest) u;
+
+  update public.negozi set crediti = crediti - costo where id = n.id;
+  insert into public.movimenti_crediti (negozio_id, tipo, crediti, nota)
+  values (n.id, 'promozione', -costo, p_titolo);
+  return pid;
+end $$;
+
+create or replace function public.annulla_promozione(p_promozione uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update public.promozioni p set annullata = true
+  where p.id = p_promozione and (public.mio_negozio(p.negozio_id) or public.is_admin());
+  if not found then raise exception 'Promozione non tua'; end if;
+end $$;
+
+-- L'utente apre una notifica: 1 punto, massimo 5 al giorno
+create or replace function public.apri_notifica(p_notifica uuid, p_portami boolean default false)
+returns void language plpgsql security definer set search_path = public as $$
+declare nt public.notifiche; oggi integer;
+begin
+  select * into nt from public.notifiche where id = p_notifica and utente_id = auth.uid() for update;
+  if nt.id is null then raise exception 'Notifica non trovata'; end if;
+  if nt.stato = 'nuova' then
+    update public.notifiche set stato = 'aperta', aperta_il = now() where id = nt.id;
+    select coalesce(sum(punti), 0) into oggi from public.movimenti_punti
+      where utente_id = auth.uid() and motivo = 'apertura'
+        and (creato_il at time zone 'Europe/Rome')::date = (now() at time zone 'Europe/Rome')::date;
+    if oggi < public.imp('punti_apertura_max_gg') then
+      insert into public.movimenti_punti (utente_id, punti, motivo, notifica_id)
+      values (auth.uid(), public.imp('punti_apertura'), 'apertura', nt.id);
+    end if;
+  end if;
+  if p_portami then
+    update public.notifiche set stato = 'portami' where id = nt.id;
+  end if;
+end $$;
+
+-- Il negoziante scansiona il QR del cliente in cassa: +10 punti al cliente
+create or replace function public.registra_vendita_qr(p_negozio uuid, p_codice text)
+returns text language plpgsql security definer set search_path = public as $$
+declare nt public.notifiche; pr public.promozioni;
+begin
+  if not (public.mio_negozio(p_negozio) or public.is_admin()) then raise exception 'Negozio non tuo'; end if;
+  select * into nt from public.notifiche
+    where codice_qr = upper(trim(replace(p_codice, 'JAMPA:', ''))) for update;
+  if nt.id is null then raise exception 'Codice non valido'; end if;
+  select * into pr from public.promozioni where id = nt.promozione_id;
+  if pr.negozio_id <> p_negozio then raise exception 'Questo QR è di un altro negozio'; end if;
+  if pr.annullata then raise exception 'Promozione annullata'; end if;
+  if nt.acquisto_il is not null then raise exception 'Acquisto già registrato'; end if;
+  update public.notifiche set acquisto_il = now() where id = nt.id;
+  insert into public.movimenti_punti (utente_id, punti, motivo, notifica_id)
+  values (nt.utente_id, public.imp('punti_acquisto_qr'), 'acquisto', nt.id);
+  return pr.titolo;
+end $$;
+
+-- L'app aggiorna la posizione dell'utente (solo la sua)
+create or replace function public.aggiorna_posizione(p_lat double precision, p_lng double precision,
+  p_comune text default null, p_provincia text default null, p_regione text default null)
+returns void language sql security definer set search_path = public as $$
+  update public.preferenze_utente
+     set lat = p_lat, lng = p_lng, comune = coalesce(p_comune, comune),
+         provincia = coalesce(p_provincia, provincia), regione = coalesce(p_regione, regione),
+         posizione_il = now()
+   where utente_id = auth.uid();
+$$;
+
+-- Quante persone con l'app sono vicine al negozio adesso (solo il numero)
+create or replace function public.persone_vicine(p_negozio uuid, p_km numeric default 1)
+returns integer language plpgsql stable security definer set search_path = public as $$
+declare n public.negozi;
+begin
+  select * into n from public.negozi where id = p_negozio;
+  if n.id is null or not (n.proprietario_id = auth.uid() or public.is_admin()) then raise exception 'Negozio non tuo'; end if;
+  return (select count(*) from public.preferenze_utente pu
+          where pu.lat is not null and pu.posizione_il > now() - interval '2 hours'
+            and public.distanza_m(n.lat, n.lng, pu.lat, pu.lng) <= greatest(p_km, 0.3) * 1000);
+end $$;
+
+-- Compra un posto sponsorizzato nel carosello (50 crediti, 7 giorni, max 3 posti)
+create or replace function public.compra_sponsor(p_negozio uuid, p_prodotto uuid default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare n public.negozi; costo integer := public.imp('sponsor_costo');
+begin
+  perform pg_advisory_xact_lock(hashtext('sponsorizzati'));
+  select * into n from public.negozi where id = p_negozio for update;
+  if n.id is null or not (n.proprietario_id = auth.uid() or public.is_admin()) then raise exception 'Negozio non tuo'; end if;
+  if (select count(*) from public.sponsorizzati where al > now()) >= public.imp('sponsor_posti') then
+    raise exception 'Posti sponsorizzati esauriti, riprova più avanti';
+  end if;
+  if p_prodotto is not null and not exists (select 1 from public.prodotti where id = p_prodotto and negozio_id = n.id) then
+    raise exception 'Prodotto non di questo negozio';
+  end if;
+  if n.crediti < costo then raise exception 'Crediti insufficienti'; end if;
+  update public.negozi set crediti = crediti - costo where id = n.id;
+  insert into public.sponsorizzati (negozio_id, prodotto_id, al, costo)
+  values (n.id, p_prodotto, now() + make_interval(days => public.imp('sponsor_giorni')), costo);
+  insert into public.movimenti_crediti (negozio_id, tipo, crediti, nota)
+  values (n.id, 'sponsor', -costo, 'Posto sponsorizzato');
+end $$;
+
+-- Carosello della homepage: fino a 3 sponsorizzati + ultimi prodotti, 10 in tutto
+create or replace function public.carosello_home()
+returns table (sponsorizzato boolean, negozio_id uuid, negozio text, prodotto_id uuid, prodotto text, prezzo numeric)
+language sql stable security definer set search_path = public as $$
+  (select true, n.id, n.nome, p.id, p.nome, p.prezzo
+     from public.sponsorizzati s join public.negozi n on n.id = s.negozio_id and not n.sospeso
+     left join public.prodotti p on p.id = s.prodotto_id
+    where now() between s.dal and s.al order by s.dal limit 3)
+  union all
+  (select false, n.id, n.nome, p.id, p.nome, p.prezzo
+     from public.prodotti p join public.negozi n on n.id = p.negozio_id and not n.sospeso
+    order by p.creato_il desc limit 10)
+  limit 10;
+$$;
+
+-- Solo ADMIN: correggere crediti o punti, e accreditare un acquisto di crediti.
+-- (Quando ci saranno i pagamenti veri, l'accredito lo farà il sistema di pagamento.)
+create or replace function public.admin_crediti(p_negozio uuid, p_crediti integer, p_nota text,
+  p_pacchetto smallint default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare pk public.pacchetti_crediti;
+begin
+  if not public.is_admin() then raise exception 'Solo amministratore'; end if;
+  if p_pacchetto is not null then select * into pk from public.pacchetti_crediti where id = p_pacchetto; end if;
+  update public.negozi set crediti = crediti + coalesce(pk.crediti, p_crediti) where id = p_negozio;
+  insert into public.movimenti_crediti (negozio_id, tipo, crediti, euro, pacchetto_id, nota)
+  values (p_negozio, (case when pk.id is null then 'correzione' else 'acquisto' end)::public.tipo_movimento,
+          coalesce(pk.crediti, p_crediti), pk.prezzo_eur, pk.id, p_nota);
+end $$;
+
+create or replace function public.admin_punti(p_utente uuid, p_punti integer, p_nota text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Solo amministratore'; end if;
+  insert into public.movimenti_punti (utente_id, punti, motivo) values (p_utente, p_punti, coalesce(p_nota, 'correzione'));
+end $$;
+
+-- Totale punti (vista comoda per l'app)
+create or replace view public.saldo_punti with (security_invoker = true) as
+  select utente_id, coalesce(sum(punti), 0)::integer as punti from public.movimenti_punti group by utente_id;
+
+-- ---------------------------------------------------------------------
+-- 8. Regole di sicurezza (RLS): chi può vedere e modificare cosa
+-- ---------------------------------------------------------------------
+alter table public.impostazioni       enable row level security;
+alter table public.categorie          enable row level security;
+alter table public.pacchetti_crediti  enable row level security;
+alter table public.premi              enable row level security;
+alter table public.profili            enable row level security;
+alter table public.negozi             enable row level security;
+alter table public.prodotti           enable row level security;
+alter table public.foto_negozi        enable row level security;
+alter table public.foto_prodotti      enable row level security;
+alter table public.foto_profili       enable row level security;
+alter table public.preferenze_utente  enable row level security;
+alter table public.categorie_utente   enable row level security;
+alter table public.movimenti_crediti  enable row level security;
+alter table public.promozioni         enable row level security;
+alter table public.notifiche          enable row level security;
+alter table public.movimenti_punti    enable row level security;
+alter table public.sponsorizzati      enable row level security;
+
+-- L'admin può fare tutto su ogni tabella
+do $$ declare t text;
+begin
+  foreach t in array array['impostazioni','categorie','pacchetti_crediti','premi','profili','negozi','prodotti',
+    'foto_negozi','foto_prodotti','foto_profili','preferenze_utente','categorie_utente','movimenti_crediti',
+    'promozioni','notifiche','movimenti_punti','sponsorizzati'] loop
+    execute format('drop policy if exists admin_tutto on public.%I', t);
+    execute format('create policy admin_tutto on public.%I for all to authenticated using (public.is_admin()) with check (public.is_admin())', t);
+  end loop;
+end $$;
+
+-- Elenchi pubblici (li vedono tutti, anche senza account)
+drop policy if exists leggi on public.impostazioni;
+create policy leggi on public.impostazioni      for select using (true);
+drop policy if exists leggi on public.categorie;
+create policy leggi on public.categorie         for select using (true);
+drop policy if exists leggi on public.pacchetti_crediti;
+create policy leggi on public.pacchetti_crediti for select using (attivo);
+drop policy if exists leggi on public.premi;
+create policy leggi on public.premi             for select using (attivo);
+
+-- Profili: ognuno vede e modifica il proprio
+drop policy if exists il_mio on public.profili;
+create policy il_mio on public.profili for select to authenticated using (id = auth.uid());
+drop policy if exists il_mio_modifica on public.profili;
+create policy il_mio_modifica on public.profili for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
+
+-- Negozi: vetrina pubblica (non sospesi); il proprietario gestisce il suo
+drop policy if exists vetrina on public.negozi;
+create policy vetrina on public.negozi for select using (not sospeso or proprietario_id = auth.uid());
+drop policy if exists apri on public.negozi;
+create policy apri on public.negozi for insert to authenticated with check (proprietario_id = auth.uid());
+drop policy if exists modifica on public.negozi;
+create policy modifica on public.negozi for update to authenticated using (proprietario_id = auth.uid()) with check (proprietario_id = auth.uid());
+drop policy if exists elimina on public.negozi;
+create policy elimina on public.negozi for delete to authenticated using (proprietario_id = auth.uid());
+
+-- Prodotti e foto: pubblici se il negozio è visibile; li gestisce il proprietario
+drop policy if exists vetrina on public.prodotti;
+create policy vetrina on public.prodotti for select
+  using (exists (select 1 from public.negozi n where n.id = negozio_id and (not n.sospeso or n.proprietario_id = auth.uid())));
+drop policy if exists gestisci on public.prodotti;
+create policy gestisci on public.prodotti for all to authenticated
+  using (public.mio_negozio(negozio_id)) with check (public.mio_negozio(negozio_id));
+
+drop policy if exists vetrina on public.foto_negozi;
+create policy vetrina on public.foto_negozi for select
+  using (exists (select 1 from public.negozi n where n.id = negozio_id and (not n.sospeso or n.proprietario_id = auth.uid())));
+drop policy if exists gestisci on public.foto_negozi;
+create policy gestisci on public.foto_negozi for all to authenticated
+  using (public.mio_negozio(negozio_id))
+  with check (public.mio_negozio(negozio_id) and split_part(percorso, '/', 1) = auth.uid()::text);
+
+drop policy if exists vetrina on public.foto_prodotti;
+create policy vetrina on public.foto_prodotti for select
+  using (exists (select 1 from public.prodotti p join public.negozi n on n.id = p.negozio_id
+                 where p.id = prodotto_id and (not n.sospeso or n.proprietario_id = auth.uid())));
+drop policy if exists gestisci on public.foto_prodotti;
+create policy gestisci on public.foto_prodotti for all to authenticated
+  using (exists (select 1 from public.prodotti p where p.id = prodotto_id and public.mio_negozio(p.negozio_id)))
+  with check (exists (select 1 from public.prodotti p where p.id = prodotto_id and public.mio_negozio(p.negozio_id))
+              and split_part(percorso, '/', 1) = auth.uid()::text);
+
+drop policy if exists le_mie on public.foto_profili;
+create policy le_mie on public.foto_profili for all to authenticated
+  using (profilo_id = auth.uid())
+  with check (profilo_id = auth.uid() and split_part(percorso, '/', 1) = auth.uid()::text);
+
+-- Preferenze e posizione: solo l'utente stesso
+drop policy if exists le_mie on public.preferenze_utente;
+create policy le_mie on public.preferenze_utente for select to authenticated using (utente_id = auth.uid());
+drop policy if exists le_mie_modifica on public.preferenze_utente;
+create policy le_mie_modifica on public.preferenze_utente for update to authenticated
+  using (utente_id = auth.uid()) with check (utente_id = auth.uid());
+drop policy if exists le_mie on public.categorie_utente;
+create policy le_mie on public.categorie_utente for all to authenticated
+  using (utente_id = auth.uid()) with check (utente_id = auth.uid());
+
+-- Crediti: il negoziante vede i movimenti del suo negozio (solo lettura)
+drop policy if exists i_miei on public.movimenti_crediti;
+create policy i_miei on public.movimenti_crediti for select to authenticated using (public.mio_negozio(negozio_id));
+
+-- Promozioni: le vede il negozio che le ha inviate e chi le ha ricevute
+drop policy if exists mie_inviate on public.promozioni;
+create policy mie_inviate on public.promozioni for select to authenticated using (public.mio_negozio(negozio_id));
+drop policy if exists ricevute on public.promozioni;
+create policy ricevute on public.promozioni for select to authenticated using (public.ho_ricevuto(id));
+
+-- Notifiche: l'utente vede le sue; il negozio vede quelle delle sue promozioni
+drop policy if exists le_mie on public.notifiche;
+create policy le_mie on public.notifiche for select to authenticated using (utente_id = auth.uid());
+drop policy if exists del_mio_negozio on public.notifiche;
+create policy del_mio_negozio on public.notifiche for select to authenticated using (public.mia_promozione(promozione_id));
+
+-- Punti: l'utente vede i suoi (solo lettura)
+drop policy if exists i_miei on public.movimenti_punti;
+create policy i_miei on public.movimenti_punti for select to authenticated using (utente_id = auth.uid());
+
+-- Sponsorizzati: pubblici in lettura
+drop policy if exists leggi on public.sponsorizzati;
+create policy leggi on public.sponsorizzati for select using (true);
+
+-- Permessi di base per l'app (le regole RLS qui sopra decidono poi le singole righe)
+grant usage on schema public to anon, authenticated;
+grant select on all tables in schema public to anon, authenticated;
+grant insert, update, delete on all tables in schema public to authenticated;
+grant execute on all functions in schema public to anon, authenticated;
+
+-- Colonne protette: nessuno (tranne le funzioni qui sopra) cambia crediti, ruolo o sospensione
+revoke insert, update on public.negozi from anon, authenticated;
+grant insert (proprietario_id, nome, titolare, email, telefono, categoria_id, indirizzo, comune, provincia, regione, lat, lng)
+  on public.negozi to authenticated;
+grant update (nome, titolare, email, telefono, categoria_id, indirizzo, comune, provincia, regione, lat, lng)
+  on public.negozi to authenticated;
+-- Il saldo crediti di un negozio non è pubblico: lo legge solo il proprietario con crediti_negozio()
+revoke select on public.negozi from anon, authenticated;
+grant select (id, proprietario_id, nome, titolare, email, telefono, categoria_id, indirizzo, comune, provincia,
+              regione, lat, lng, sospeso, creato_il) on public.negozi to anon, authenticated;
+revoke insert, update on public.profili from anon, authenticated;
+grant update (nome) on public.profili to authenticated;
+revoke insert, delete on public.preferenze_utente from anon, authenticated;
+revoke update on public.preferenze_utente from anon, authenticated;
+grant update (tutte_categorie, notifiche, dalle, alle, token_push) on public.preferenze_utente to authenticated;
+-- (la posizione si cambia solo con aggiorna_posizione)
+
+-- L'admin cambia crediti/ruoli/sospensioni con queste funzioni
+create or replace function public.admin_sospendi(p_tabella text, p_id uuid, p_sospeso boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Solo amministratore'; end if;
+  if p_tabella = 'negozi' then update public.negozi set sospeso = p_sospeso where id = p_id;
+  elsif p_tabella = 'profili' then update public.profili set sospeso = p_sospeso where id = p_id;
+  else raise exception 'Tabella non valida'; end if;
+end $$;
+
+create or replace function public.crediti_negozio(p_negozio uuid)
+returns integer language sql stable security definer set search_path = public as $$
+  select crediti from public.negozi where id = p_negozio and (proprietario_id = auth.uid() or public.is_admin());
+$$;
+
+-- Cambio di ruolo: tiene in ordine le preferenze (solo gli utenti le hanno)
+create or replace function public.dopo_cambio_ruolo()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.ruolo = 'utente' then
+    insert into public.preferenze_utente (utente_id) values (new.id) on conflict do nothing;
+  else
+    delete from public.categorie_utente where utente_id = new.id;
+    delete from public.preferenze_utente where utente_id = new.id;
+  end if;
+  return new;
+end $$;
+drop trigger if exists cambio_ruolo on public.profili;
+create trigger cambio_ruolo after update of ruolo on public.profili
+  for each row when (old.ruolo is distinct from new.ruolo) execute function public.dopo_cambio_ruolo();
+
+-- Solo ADMIN: cambia il ruolo di un account (utile per chi è creato dal pannello di Supabase)
+create or replace function public.admin_ruolo(p_profilo uuid, p_ruolo public.ruolo)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Solo amministratore'; end if;
+  if p_profilo = auth.uid() and p_ruolo <> 'admin' then raise exception 'Non puoi togliere a te stesso il ruolo di amministratore'; end if;
+  update public.profili set ruolo = p_ruolo where id = p_profilo;
+end $$;
+
+-- Sistema gli account già esistenti (per esempio creati dal pannello o cambiati a mano)
+insert into public.preferenze_utente (utente_id)
+  select id from public.profili where ruolo = 'utente' on conflict do nothing;
+delete from public.preferenze_utente pu using public.profili p where p.id = pu.utente_id and p.ruolo <> 'utente';
+
+-- Le funzioni interne non sono chiamabili da fuori
+revoke execute on function public.nuovo_account(), public.benvenuto_negozio(), public.controlla_negoziante(),
+  public.dopo_cambio_ruolo(),
+  public._destinatari from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------
+-- 9. Spazio foto (Storage): lettura pubblica, ognuno scrive nella sua cartella
+-- ---------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('foto', 'foto', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+
+drop policy if exists foto_carica on storage.objects;
+create policy foto_carica on storage.objects for insert to authenticated
+  with check (bucket_id = 'foto' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists foto_modifica on storage.objects;
+create policy foto_modifica on storage.objects for update to authenticated
+  using (bucket_id = 'foto' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists foto_elimina on storage.objects;
+create policy foto_elimina on storage.objects for delete to authenticated
+  using (bucket_id = 'foto' and (storage.foldername(name))[1] = auth.uid()::text);

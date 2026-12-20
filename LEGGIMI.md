@@ -1,0 +1,33 @@
+# Jampa: database e app
+
+- `supabase/01_schema.sql`: tutto il database (tabelle, regole di sicurezza, funzioni, spazio foto). Si può rilanciare senza perdere dati.
+- `supabase/03_controllo.sql`: controlla che sia tutto a posto (ogni riga: trovate = attese).
+- `supabase/02_nomina_admin.sql`: per diventare amministratore.
+- `supabase/04_cambia_ruolo.sql`: cambia il ruolo di un account creato dal pannello di Supabase.
+- APK e versione web non sono nel repository: si compilano da `app/` (vedi `app/README.md`).
+- `app/`: l'app Flutter (Android + browser). Istruzioni in `app/README.md`.
+
+## Come incollare lo SQL in Supabase
+1. Apri https://supabase.com/dashboard ed entra nel progetto Jampa.
+2. Nel menu a sinistra clicca **SQL Editor**, poi **New query**.
+3. Apri `01_schema.sql`, copia tutto il testo e incollalo nella pagina.
+4. Premi **Run** (in basso a destra). Deve comparire "Success. No rows returned".
+   Se Supabase avvisa di "operazioni distruttive" o RLS, conferma: è normale.
+5. Registrati dall'app con la tua email, poi in una nuova query incolla `02_nomina_admin.sql`, metti la tua email e premi **Run**.
+
+Lo schema si può rilanciare quando lo aggiorno: non cancella i dati e non duplica nulla.
+
+## La chiave da darmi
+In **Project Settings > API Keys** copia la **Publishable key** (inizia con `sb_publishable_`), oppure nella scheda "Legacy" la chiave **anon public**.
+Non serve e non va mai condivisa la chiave **secret / service_role**.
+
+## Regole di sicurezza in breve
+- Crediti e punti si cambiano solo tramite le funzioni del database (inviare una promozione, scansionare un QR, aprire una notifica): nessuno può scriverseli da solo.
+- La posizione dell'utente la vede solo lui; ai negozi arriva solo il numero di persone vicine.
+- Il saldo crediti di un negozio lo vede solo il proprietario.
+- Nessuno può registrarsi come amministratore: si nomina dall'editor SQL.
+- Le foto si leggono da tutti, ma ognuno carica solo nella sua cartella.
+
+## Come creare un negoziante
+- Modo normale: dall'app tocca **Negoziante** > **Registrati**. L'account nasce già negoziante.
+- Dal pannello di Supabase (Authentication > Users > Add user) l'account nasce sempre **utente**. Poi cambialo dall'app (Accesso amministratore > Account) oppure con `04_cambia_ruolo.sql`. Le preferenze si sistemano da sole.

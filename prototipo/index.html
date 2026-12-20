@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portale Jampa</title>
+<meta name="claude:search" content="Prototipo cliccabile di un portale con tre account: negoziante, utente e amministratore. Il negoziante crea il profilo, carica prodotti con più foto, compra crediti e invia promozioni a chi ha l'app attiva entro un raggio o in un comune, provincia o regione, e vede quante persone passano vicino al negozio. In homepage un carosello a tempo mostra i negozi sponsorizzati e gli ultimi prodotti. L'utente sceglie le categorie di interesse, accende o spegne le notifiche, vede i negozi vicini su una mappa a cerchi e apre il percorso verso il negozio. L'utente accumula punti aprendo le notifiche e comprando con il QR della promozione. L'amministratore vede e modifica tutto.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e9ecf2);--mut:light-dark(#545b68,#a3abb9);--car:light-dark(#c1121f,#ff5a64);--pru:light-dark(#0b4f8a,#6fb0ee);--band:light-dark(#3d69aa,#0b2a47);--soft:light-dark(#f3f5f8,#171c24);--line:light-dark(#d9dde4,#2a3140);--card:light-dark(#ffffff,#141920)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Literata,Georgia,serif;font-weight:600;line-height:1.05;margin:0 0 .4em}
+h1{font-size:clamp(32px,5vw,48px)}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:20px}h4{margin:0;font-size:17px}
+p{margin:.3em 0}
+a{color:var(--pru)}
+img{max-width:100%;display:block}
+.band{padding-block:clamp(22px,3.5vw,48px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:#3d69aa;color:#fff}
+header .wrap{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header .band{padding-block:8px}
+.logo{font-family:Literata,Georgia,serif;font-size:28px;font-weight:600;color:#fff;text-decoration:none;display:flex;align-items:center;gap:10px}
+.logo img{height:clamp(56px,9vw,84px);width:auto}
+.who{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.who span{opacity:.9}
+.note{font-size:13px;color:var(--mut)}
+header .note{color:#d6e4f2}
+.btn{font:inherit;font-weight:600;min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+.btn:hover{border-color:var(--pru)}
+.btn.pri{background:var(--car);border-color:var(--car);color:#fff}
+.btn.blue{background:var(--pru);border-color:var(--pru);color:light-dark(#fff,#0f1217)}
+.btn.ghost{background:transparent}
+.btn.sm{min-height:44px;padding:6px 12px;font-size:14px}
+.btn.on-dark{background:transparent;color:#fff;border-color:#ffffff66}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--car);outline-offset:2px}
+input,select,textarea{font:inherit;font-size:16px;width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+input[type=checkbox],input[type=radio]{width:22px;height:22px;min-height:0;accent-color:var(--car);flex:none}
+label{display:block;font-weight:500;font-size:15px}
+label>input,label>select,label>textarea{margin-top:4px;font-weight:400}
+fieldset{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 0}
+legend{font-weight:600;padding:0 6px}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px}
+.g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px}
+.split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:820px){.split,.notif{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.soft{background:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-weight:500;background:var(--card)}
+.chip:has(input:checked){border-color:var(--car);background:light-dark(#fdecee,#3a1418)}
+.chip input{width:18px;height:18px}
+.mut{color:var(--mut)}
+.big{font-family:Literata,Georgia,serif;font-size:44px;line-height:1;margin:0;color:var(--car)}
+.big2{font-family:Literata,Georgia,serif;font-size:28px;line-height:1.1;margin:8px 0 0}
+.warn{color:var(--car);font-weight:600}
+section{border-top:1px solid var(--line)}
+section:first-of-type{border-top:0}
+.sh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:10px;margin-bottom:14px}
+.prods{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:16px}
+.prod{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card);display:flex;flex-direction:column}
+.gal{position:relative;background:var(--soft);border-radius:inherit;overflow:hidden}
+.gt{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.gt::-webkit-scrollbar{display:none}
+.gt img{flex:0 0 100%;width:100%;aspect-ratio:4/3;object-fit:contain;scroll-snap-align:start;background:var(--soft)}
+.ga{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:0;background:#0000004d;color:#fff;font-size:28px;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0 0 4px}
+.ga:hover{background:#00000080}.ga.l{left:8px}.ga.r{right:8px}
+.gc{position:absolute;bottom:8px;right:10px;background:#0000004d;color:#fff;font-size:13px;padding:2px 8px;border-radius:999px}
+.hgal{max-width:440px;border-radius:14px;margin-bottom:14px}
+.ngal{border-radius:12px}
+.ct{display:flex;flex-wrap:wrap;gap:4px 16px}.ct a{font-weight:600}
+.notif .ct a{color:#fff}
+.qr{display:grid;place-items:center;background:#fff;padding:16px;border-radius:12px;width:max-content;margin:12px auto}
+.qrc{text-align:center;font-size:22px;font-weight:700;letter-spacing:.08em;margin:0 0 12px}
+.pbar{height:12px;background:var(--soft);border-radius:999px;overflow:hidden;margin-top:4px}.pbar i{display:block;height:100%;background:var(--car)}
+.av{width:72px;height:72px;border-radius:50%;object-fit:cover;border:3px solid #fff;flex:none}
+.pm{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));gap:12px;margin:12px 0}
+.pmi img{width:100%;aspect-ratio:4/3;object-fit:contain;background:var(--soft);border-radius:10px;margin-bottom:6px}
+.pb{padding:12px;display:flex;flex-direction:column;gap:4px;flex:1}
+.pb .row{margin-top:auto;padding-top:8px}
+.pr{font-weight:700;color:var(--car)}
+.radar{width:100%;max-width:560px;display:block;margin:0 auto;border-radius:50%}
+.rbg{fill:var(--soft)}
+.ring{fill:none;stroke:var(--pru);stroke-width:.5;stroke-dasharray:2 2}
+.rl{font-size:6px;fill:var(--pru);font-weight:600}
+.d{fill:var(--mut);opacity:.45}
+.dh{fill:var(--car)}
+.mk circle{fill:var(--pru);stroke:var(--bg);stroke-width:1}
+.mk text{font-size:5.6px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:1.6px}
+.mk.hot circle{fill:var(--car)}
+.mk .ping{fill:none;stroke:var(--car);stroke-width:1;animation:pg 1.6s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes pg{from{transform:scale(1);opacity:1}to{transform:scale(3.2);opacity:0}}
+@media (prefers-reduced-motion:reduce){.mk .ping{animation:none}}
+.me circle{fill:var(--car);stroke:#fff;stroke-width:1.4}
+.me text{font-size:6px;font-weight:700;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:1.6px}
+.prev{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:center;margin:14px 0}
+@media(max-width:600px){.prev{grid-template-columns:minmax(0,1fr)}}
+.bars{display:grid;gap:6px}
+.bar{display:grid;grid-template-columns:5.5em minmax(0,1fr) 3.5em;gap:8px;align-items:center;font-size:14px}
+.bar i{display:block;height:22px;background:var(--pru);border-radius:4px}
+.bar b{text-align:right}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px;margin-bottom:16px}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card);cursor:pointer;text-align:left;font:inherit;color:inherit}
+.kpi[aria-pressed=true]{border-color:var(--car);box-shadow:inset 0 0 0 1px var(--car)}
+.kpi strong{display:block;font-family:Literata,Georgia,serif;font-size:32px;line-height:1.1}
+.packs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}
+.pack{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--card)}
+.pack strong{font-family:Literata,Georgia,serif;font-size:30px;display:block}
+.notif{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:14px;align-items:start;background:var(--band);color:#fff;border-radius:16px;padding:16px;margin-bottom:12px}
+.notif .btn{background:#fff;color:#0b2a47;border-color:#fff}
+.notif .btn.ghost{background:transparent;color:#fff;border-color:#ffffff88}
+.notif .ic{width:44px;height:44px;border-radius:12px;background:var(--car);display:grid;place-items:center;font-weight:700;font-size:20px}
+.shop{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.shop img{width:64px;height:64px;border-radius:10px;object-fit:cover}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--mut)}
+.tag.hot{background:var(--car);color:#fff}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.tabs .btn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mut);font-size:14px}
+.imp{background:var(--car);color:#fff}
+.imp .wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.imp .band{padding-block:10px}
+.roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:18px}
+.role h2{color:var(--pru)}
+.list{display:grid;gap:8px;margin:10px 0 16px}
+.list .btn{justify-content:space-between;text-align:left}
+.hero{background:var(--band);color:#fff}
+.hero p{max-width:62ch;color:#e4edf6}
+.hero h1{color:#fff}
+.switch{display:flex;align-items:center;gap:12px;font-weight:600}
+.switch input{width:52px;height:30px;appearance:none;background:var(--line);border-radius:999px;position:relative;cursor:pointer;transition:background .2s}
+.switch input::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .2s}
+.switch input:checked{background:var(--car)}.switch input:checked::after{left:25px}
+#ov{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
+#ov.open{display:flex}
+#md{background:var(--bg);color:var(--ink);border-radius:16px;padding:20px;width:min(720px,100%);max-height:90vh;overflow:auto}
+#md form{display:grid;gap:12px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;z-index:30;display:none;max-width:calc(100% - 32px)}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px;margin-top:24px;max-width:720px}
+.bigbtn{min-height:72px;font-size:20px;border-radius:14px;background:#fff;color:#0b2a47;border-color:#fff}
+.bigbtn:hover{border-color:var(--car)}.bigbtn.sel{background:var(--car);color:#fff;border-color:var(--car)}
+.adm{padding-block:14px}.lnk{font:inherit;font-size:14px;color:var(--mut);background:none;border:0;padding:10px 0;margin-right:18px;text-decoration:underline;cursor:pointer;min-height:44px}
+.car{background:var(--soft)}
+.track{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;scrollbar-width:thin}
+.slide{flex:0 0 min(260px,78%);scroll-snap-align:start;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card);color:var(--ink);font:inherit;text-align:left;padding:0;cursor:pointer;display:flex;flex-direction:column}
+.slide img{width:100%;aspect-ratio:4/3;object-fit:contain;background:var(--soft)}
+.sb{display:flex;flex-direction:column;gap:2px;padding:12px}
+.spons,.nuovo{font-size:13px;font-weight:600;align-self:flex-start;padding:2px 8px;border-radius:999px}
+.spons{background:var(--car);color:#fff}.nuovo{background:var(--soft);color:var(--mut)}
+footer{background:var(--soft)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header><div class="band"><div class="wrap">
+<a class="logo" href="#accesso" aria-label="Jampa, pagina iniziale"><img src="data:image/jpeg;base64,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" alt="Jampa, Make your business, JUMP!"></a>
+<div class="who" id="who"></div>
+</div></div></header>
+<div id="impbar"></div>
+<main id="app"><div class="band"><div class="wrap"><p>Caricamento del portale…</p></div></div></main>
+<footer><div class="band"><div class="wrap"><p class="note">Prototipo dimostrativo: negozi, persone e passaggi sono dati di esempio generati per Busto Arsizio e dintorni. I pagamenti sono simulati e i dati restano solo in questo browser.</p></div></div></footer>
+<div id="ov" role="dialog" aria-modal="true"><div id="md"></div></div>
+<div id="toast" role="status"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+{
+const CATS=['Parrucchieri e estetica','Abbigliamento','Alimentari','Ristoranti e bar','Auto e moto','Casa e arredo','Elettronica','Salute e farmacia','Sport','Ottica','Fiori e regali','Servizi'];
+const PLACES=[
+ {n:'Busto Arsizio',p:'Varese',lat:45.6116,lng:8.8513},{n:'Gallarate',p:'Varese',lat:45.6600,lng:8.7914},
+ {n:'Castellanza',p:'Varese',lat:45.6100,lng:8.8960},{n:'Olgiate Olona',p:'Varese',lat:45.6330,lng:8.8870},
+ {n:'Cassano Magnago',p:'Varese',lat:45.6740,lng:8.8240},{n:'Fagnano Olona',p:'Varese',lat:45.6690,lng:8.8730},
+ {n:'Lonate Pozzolo',p:'Varese',lat:45.5990,lng:8.7530},{n:'Saronno',p:'Varese',lat:45.6255,lng:9.0370},
+ {n:'Varese',p:'Varese',lat:45.8206,lng:8.8251},{n:'Legnano',p:'Milano',lat:45.5960,lng:8.9170},
+ {n:'Rescaldina',p:'Milano',lat:45.6200,lng:8.9500},{n:'Milano',p:'Milano',lat:45.4642,lng:9.1900}];
+const PROVS=['Varese','Milano'];
+const SPOTS=[{n:'Busto Arsizio, centro',lat:45.6116,lng:8.8513},{n:'Busto Arsizio, stazione',lat:45.6052,lng:8.8569},{n:'Busto Arsizio, Sacconago',lat:45.6000,lng:8.8250},{n:'Busto Arsizio, Borsano',lat:45.6230,lng:8.8240},{n:'Busto Arsizio, Beata Giuliana',lat:45.6280,lng:8.8620}].concat(PLACES.slice(1).map(p=>({n:p.n+', centro',lat:p.lat,lng:p.lng})));
+const RINGS=[500,1000,2000,3000];
+const MODES=[['raggio','Distanza dal negozio'],['comune','Comune'],['provincia','Provincia'],['regione','Regione'],['tutti','Tutti con l\'app attiva']];
+const PTS={open:1,openCap:5,sale:10};
+const PRIZES=[{n:'Borraccia Jampa',p:300},{n:'Maglietta Jampa',p:600},{n:'Felpa Jampa',p:1000}];
+const FEAT={cost:50,days:7,max:3,total:10};
+const PACKS=[{n:'Base',c:100,e:10},{n:'Plus',c:500,e:40},{n:'Pro',c:1500,e:99}];
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=p=>p+Math.random().toString(36).slice(2,9);
+const eur=n=>Number(n||0).toLocaleString('it-IT',{style:'currency',currency:'EUR'});
+const num=n=>Number(n).toLocaleString('it-IT');
+const fmtD=m=>m<1000?Math.round(m/10)*10+' m':(m/1000).toFixed(m%1000?1:0).replace('.',',')+' km';
+const fmtT=t=>new Date(t).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const opts=(list,sel)=>list.map(v=>`<option${v==sel?' selected':''}>${esc(v)}</option>`).join('');
+function dist(a,b){const k=Math.PI/180,x=(b.lng-a.lng)*k*Math.cos((a.lat+b.lat)/2*k),y=(b.lat-a.lat)*k;return Math.sqrt(x*x+y*y)*6371000}
+function nearest(pt){let b=PLACES[0],bm=1e12;PLACES.forEach(p=>{const m=dist(pt,p);if(m<bm){bm=m;b=p}});return b}
+function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function ph(name){const c=['#0b4f8a','#c1121f','#10131a','#2d6a9f'][name.length%4];const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="${c}"/><circle cx="330" cy="60" r="90" fill="#ffffff22"/><text x="40" y="200" font-family="Georgia" font-size="120" fill="#fff">${esc((name||'?').trim()[0]||'?').toUpperCase()}</text></svg>`;return 'data:image/svg+xml,'+encodeURIComponent(svg)}
+
+const tel=n=>String(n||'').replace(/[^0-9+]/g,'');
+function contacts(s){return`<p class="ct">${s.phone?`<a href="tel:${tel(s.phone)}">Chiama ${esc(s.phone)}</a>`:''}${s.email?`<a href="mailto:${esc(s.email)}">Scrivi a ${esc(s.email)}</a>`:''}</p>`}
+function gal(imgs,name,cls=''){const L=imgs&&imgs.length?imgs:[ph(name)];return`<div class="gal ${cls}"><div class="gt">${L.map((src,i)=>`<img src="${esc(src)}" alt="${esc(name)}, foto ${i+1} di ${L.length}">`).join('')}</div>${L.length>1?`<button type="button" class="ga l" data-act="gp" aria-label="Foto precedente">‹</button><button type="button" class="ga r" data-act="gn" aria-label="Foto successiva">›</button><span class="gc">1/${L.length}</span>`:''}</div>`}
+function norm(){S.shops.forEach(s=>{s.imgs??=[];s.phone??='';s.products.forEach(p=>{if(!p.imgs)p.imgs=p.img?[p.img]:[];delete p.img})});S.users.forEach(u=>{u.imgs??=[];u.pts??=[];u.inbox.forEach(i=>{i.code??=qcode();if(i.st!=='nuova'&&!i.opened)i.opened=i.at})})}
+const qcode=()=>'J-'+Array.from({length:6},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join('');
+const ptsOf=u=>(u.pts||[]).reduce((a,x)=>a+x.n,0);
+const sameDay=(a,b)=>new Date(a).toDateString()===new Date(b).toDateString();
+function award(u,n,why){u.pts??=[];u.pts.push({at:Date.now(),n,why})}
+function openItem(u,i){if(i.opened)return;i.opened=Date.now();const today=(u.pts||[]).filter(x=>x.kind==='open'&&sameDay(x.at,Date.now())).length;
+ if(today<PTS.openCap){award(u,PTS.open,'Notifica aperta: '+(promoBy(i.pid)?.title||''));u.pts[u.pts.length-1].kind='open';toast(`+${PTS.open} punto per aver aperto la notifica`)}else toast(`Hai già preso i ${PTS.openCap} punti di oggi per le aperture`)}
+function showQR(u,i){const p=promoBy(i.pid),s=p&&shopBy(p.shopId);if(!p||!s)return;
+ modal(`<h3>Il tuo QR per «${esc(p.title)}»</h3><p class="mut">Mostralo in cassa da ${esc(s.name)}: quando il negoziante lo scansiona e risulta l'acquisto ricevi ${PTS.sale} punti.</p><div id="qrbox" class="qr"></div><p class="qrc">${esc(i.code)}</p>${i.sold?`<p class="warn">Acquisto già registrato il ${fmtT(i.sold)}</p>`:''}<div class="row"><button class="btn" data-act="close">Chiudi</button></div>`);
+ try{new QRCode(document.getElementById('qrbox'),{text:'JAMPA:'+i.code,width:220,height:220,correctLevel:QRCode.CorrectLevel.M})}catch(x){document.getElementById('qrbox').textContent='QR non disponibile: usa il codice qui sotto.'}}
+function getT(k,id){return k==='shop'?shopBy(id):k==='user'?userBy(id):S.shops.flatMap(s=>s.products).find(p=>p.id===id)}
+function photoMgr(k,id){const o=getT(k,id);if(!o)return close();const a=(act,i,l,c='')=>`<button class="btn sm ${c}" data-act="${act}" data-k="${k}" data-id="${id}" data-i="${i}">${l}</button>`;
+ modal(`<h3>${k==='prod'?'Foto di '+esc(o.name):k==='shop'?'Foto del negozio':'Le tue foto profilo'}</h3><p class="mut">Puoi caricare più foto: vengono ridimensionate in automatico, senza tagliarle. La prima è quella che si vede in anteprima.</p>
+ <div class="pm">${o.imgs.map((src,i)=>`<div class="pmi"><img src="${esc(src)}" alt="Foto ${i+1}"><div class="row">${i?a('pfirst',i,'Metti prima'):'<span class="tag">Prima foto</span>'}${a('prot',i,'Ruota')}${a('pdel',i,'Elimina','ghost')}</div></div>`).join('')||'<p class="mut">Nessuna foto ancora.</p>'}</div>
+ <div class="row"><label class="btn pri">Aggiungi foto<input type="file" accept="image/*" multiple hidden data-chg="addpics" data-k="${k}" data-id="${id}"></label><button class="btn" data-act="close">Fatto</button></div>`)}
+
+// Persone simulate con l'app (dati di esempio, non salvati)
+const R=rng(7),gauss=()=>Math.sqrt(-2*Math.log(R()+1e-9))*Math.cos(2*Math.PI*R());
+const CROWD=Array.from({length:900},()=>{const home=R()<.62?PLACES[0]:PLACES[1+Math.floor(R()*(PLACES.length-1))];const sd=home===PLACES[0]?1300:900;
+ const lat=home.lat+gauss()*sd/111000,lng=home.lng+gauss()*sd/(111000*Math.cos(home.lat*Math.PI/180));
+ let cats=CATS.filter(()=>R()<.28);if(!cats.length)cats=[CATS[Math.floor(R()*CATS.length)]];const pl=nearest({lat,lng});
+ return{lat,lng,c:pl.n,p:pl.p,cats,on:R()<.74}});
+const PCACHE={};
+function passaggi(sh){const key=sh.id+sh.lat+sh.lng;if(PCACHE[key])return PCACHE[key];const out=[];const today=new Date();
+ for(let k=6;k>=0;k--){const d=new Date(today);d.setDate(d.getDate()-k);const r={d,c:[0,0,0,0]};const wd=d.getDay();const pr=wd===0?.35:wd===6?.7:.55;
+  CROWD.forEach((p,i)=>{const g=rng(i*977+d.getDate()*31+d.getMonth()*7);if(g()>pr)return;const j=()=>(g()+g()+g()-1.5)*900;const q={lat:p.lat+j()/111000,lng:p.lng+j()/78000};const m=dist(sh,q);RINGS.forEach((rr,x)=>{if(m<=rr)r.c[x]++})});
+  out.push(r)}
+ return PCACHE[key]=out}
+
+function seed(){const now=Date.now(),H=3600e3;
+ const mk=(name,owner,cat,type,addr,lat,lng,credits,prods)=>({id:uid('s'),name,owner,email:owner.split(' ')[0].toLowerCase()+'@esempio.it',cat,type,addr,comune:'Busto Arsizio',lat,lng,credits,suspended:false,created:now-40*24*H,products:prods.map(([n,p,d],j)=>({id:uid('p'),name:n,price:p,desc:d,img:'',created:now-(30-j*7)*24*H-Math.random()*48*H}))});
+ const shops=[
+  mk('Parrucchiera Elena','Elena Colombo','Parrucchieri e estetica','Conduzione familiare','Via Milano 12',45.6098,8.8530,240,[['Piega','18','Lavaggio e piega con prodotti professionali'],['Colore','45','Colore completo con trattamento lucidante'],['Trattamento cheratina','60','Ristruttura e liscia, dura fino a 3 mesi']]),
+  mk('Panificio Crespi','Luigi Crespi','Alimentari','Conduzione familiare','Via Volta 4',45.6130,8.8478,80,[['Pane di Busto','4.5','Al kg, sfornato ogni mattina alle 6'],['Focaccia genovese','12','Al kg, calda dalle 17'],['Torta paesana','16','Ricetta tradizionale con pane, cacao e amaretti']]),
+  mk('Ottica Centrale','Sara Bianchi','Ottica','Conduzione familiare','Piazza Santa Maria 3',45.6122,8.8555,150,[['Esame della vista','0','Gratuito su prenotazione'],['Occhiali da sole','89','Lenti polarizzate, varie montature']]),
+  mk('AutoService Sacconago','Paolo Ferrario','Auto e moto','Conduzione familiare','Via Magenta 210',45.6005,8.8262,60,[['Tagliando','149','Olio, filtri e controllo 30 punti'],['Cambio gomme','40','Montaggio ed equilibratura 4 ruote']]),
+  mk('Moda Corso','Chiara Rossi','Abbigliamento','Franchising','Corso Italia 25',45.6110,8.8500,500,[['Piumino leggero','79','Donna, 4 colori'],['Jeans slim','49','Uomo e donna']]),
+  mk('Sport Point Busto','Andrea Galli','Sport','Franchising','Viale Duca d\'Aosta 8',45.6180,8.8600,320,[['Scarpe da corsa','95','Ammortizzate, per allenamento quotidiano'],['Racchetta padel','69','In carbonio, peso medio']])];
+ shops.forEach((x,i)=>x.phone='0331 555 01'+(10+i));
+ shops[4].featUntil=now+5*24*H;shops[0].featUntil=now+2*24*H;
+ const users=[
+  {id:uid('u'),name:'Giulia Verdi',email:'giulia@esempio.it',spot:0,lat:SPOTS[0].lat,lng:SPOTS[0].lng,prefs:['Parrucchieri e estetica','Alimentari','Abbigliamento'],all:false,notif:true,from:'00:00',to:'23:59',suspended:false,inbox:[],created:now-20*24*H},
+  {id:uid('u'),name:'Marco Neri',email:'marco@esempio.it',spot:2,lat:SPOTS[2].lat,lng:SPOTS[2].lng,prefs:['Auto e moto','Sport'],all:false,notif:true,from:'08:00',to:'21:00',suspended:false,inbox:[],created:now-12*24*H}];
+ const p1={id:uid('pr'),shopId:shops[1].id,title:'Focaccia calda alle 17',text:'Oggi focaccia appena sfornata, -15% fino alle 19',discount:15,productId:shops[1].products[1].id,cat:'Alimentari',t:{mode:'raggio',km:1},at:now-26*H,reach:212,cost:212,cancelled:false};
+ users[0].inbox.push({pid:p1.id,at:p1.at,st:'aperta',opened:p1.at+600e3});users[0].pts=[{at:p1.at+600e3,n:1,why:'Notifica aperta: '+p1.title,kind:'open'}];
+ return{v:2,shops,users,promos:[p1],tx:[{id:uid('t'),shopId:shops[0].id,pack:'Plus',credits:500,eur:40,at:now-10*24*H}],session:null}}
+
+const KEY='jampa-proto-v1';let S;
+function load(){try{const r=localStorage.getItem(KEY);return r?JSON.parse(r):null}catch(e){return null}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Spazio del browser pieno: usa foto più piccole')}}
+const cur=()=>S.session?(S.session.imp||S.session):null;
+const isAdmin=()=>S.session?.role==='admin';
+const shopBy=id=>S.shops.find(s=>s.id===id);
+const userBy=id=>S.users.find(u=>u.id===id);
+const promoBy=id=>S.promos.find(p=>p.id===id);
+
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',3200)}
+function modal(html){$('#md').innerHTML=html;$('#ov').classList.add('open');$('#md').querySelector('input,select,button')?.focus()}
+function close(){$('#ov').classList.remove('open')}
+function ask(text,yes){modal(`<h3>${esc(text)}</h3><div class="row"><button class="btn pri" id="yes">Conferma</button><button class="btn" data-act="close">Annulla</button></div>`);$('#yes').onclick=()=>{close();yes()}}
+
+const FIELDS={
+ shop:[['name','Nome del negozio'],['owner','Titolare'],['email','Email','email'],['phone','Telefono','tel'],['cat','Categoria','cat'],['addr','Indirizzo'],['comune','Comune','comune'],['lat','Latitudine sulla mappa','number'],['lng','Longitudine sulla mappa','number'],['credits','Crediti','number',1],['suspended','Account sospeso','check',1]],
+ user:[['name','Nome'],['email','Email','email'],['from','Notifiche dalle ore','time'],['to','Notifiche fino alle ore','time'],['notif','Notifiche attive','check'],['suspended','Account sospeso','check',1]],
+ promo:[['title','Titolo'],['text','Messaggio'],['discount','Sconto %','number'],['cancelled','Promozione annullata','check']],
+ prod:[['name','Nome prodotto o servizio'],['price','Prezzo in euro','number'],['desc','Descrizione']]};
+function field([k,l,t],o){const v=o[k]??'';const id='f-'+k;
+ if(t==='check')return`<label class="switch"><input type="checkbox" id="${id}"${v?' checked':''}>${esc(l)}</label>`;
+ if(t==='cat')return`<label>${esc(l)}<select id="${id}">${opts(CATS,v)}</select></label>`;
+ if(t==='type')return`<label>${esc(l)}<select id="${id}">${opts(['Conduzione familiare','Franchising'],v)}</select></label>`;
+ if(t==='comune')return`<label>${esc(l)}<select id="${id}">${opts(PLACES.map(p=>p.n),v)}</select></label>`;
+ return`<label>${esc(l)}<input id="${id}" type="${t||'text'}"${t==='number'?' step="any"':''} value="${esc(v)}"></label>`}
+function editModal(kind,o,title){const fs=FIELDS[kind].filter(f=>!f[3]||isAdmin());
+ modal(`<h3>${esc(title||'Modifica')}</h3><form id="ef">${fs.map(f=>field(f,o)).join('')}<div class="row"><button class="btn pri">Salva</button><button type="button" class="btn" data-act="close">Annulla</button></div></form>`);
+ $('#ef').onsubmit=e=>{e.preventDefault();fs.forEach(([k,,t])=>{const el=$('#f-'+k);o[k]=t==='check'?el.checked:t==='number'?Number(String(el.value).replace(',','.'))||0:el.value.trim()});save();close();render();toast('Modifiche salvate')}}
+
+// Destinatari di una promozione
+function toM(s){const[a,b]=(s||'0:0').split(':').map(Number);return a*60+b}
+function inWindow(u){const n=new Date(),m=n.getHours()*60+n.getMinutes(),f=toM(u.from),t=toM(u.to);return f<=t?m>=f&&m<=t:m>=f||m<=t}
+function inTarget(t,sh,pt,comune,prov){if(t.mode==='raggio')return dist(sh,pt)<=t.km*1000;if(t.mode==='comune')return comune===t.comune;if(t.mode==='provincia')return prov===t.prov;return true}
+function userGets(u,t,cat,sh){if(!u.notif||u.suspended||!inWindow(u))return false;if(!(u.all||u.prefs.includes(cat)))return false;const pl=nearest(u);return inTarget(t,sh,u,pl.n,pl.p)}
+function reach(t,cat,sh){let n=0;CROWD.forEach(p=>{if(p.on&&p.cats.includes(cat)&&inTarget(t,sh,p,p.c,p.p))n++});const us=S.users.filter(u=>userGets(u,t,cat,sh));return{n:n+us.length,us}}
+function tDesc(t){return t.mode==='raggio'?'Entro '+fmtD(t.km*1000):t.mode==='comune'?'Comune di '+t.comune:t.mode==='provincia'?'Provincia di '+t.prov:t.mode==='regione'?'Regione Lombardia':'Tutti con l\'app attiva'}
+
+function radar(c,viewR,{dots=[],marks=[],rings=RINGS,me=''}={}){
+ const s=92/viewR,k=Math.PI/180,P=p=>[(p.lng-c.lng)*k*Math.cos(c.lat*k)*6371000*s,-(p.lat-c.lat)*k*6371000*s];
+ let g=`<svg class="radar" viewBox="-100 -100 200 200" role="img" aria-label="Mappa a cerchi intorno a ${esc(me)}"><circle r="100" class="rbg"/>`;
+ rings.forEach(r=>{const q=r*s;g+=`<circle r="${q.toFixed(1)}" class="ring"/><text x="${(q*.71+1).toFixed(1)}" y="${(-q*.71-1).toFixed(1)}" class="rl">${fmtD(r)}</text>`});
+ dots.forEach(d=>{const[x,y]=P(d);if(x*x+y*y>9800)return;g+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${d.hit?1.5:1}" class="${d.hit?'dh':'d'}"/>`});
+ marks.forEach(m=>{const[x,y]=P(m);if(x*x+y*y>8800)return;g+=`<g class="mk ${m.cls||''}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">${m.ping?'<circle r="3.2" class="ping"/>':''}<circle r="3.2"/><text y="-5.5" text-anchor="middle">${esc(m.label)}</text></g>`});
+ return g+`<g class="me"><circle r="3.8"/><text y="10" text-anchor="middle">${esc(me)}</text></g></svg>`}
+
+// ---------- ACCESSO ----------
+let AR='';
+const featOn=s=>!s.suspended&&(s.featUntil||0)>Date.now();
+const featCount=()=>S.shops.filter(featOn).length;
+function carItems(){const sp=S.shops.filter(featOn).sort((a,b)=>a.featUntil-b.featUntil).slice(0,FEAT.max).filter(s=>s.products.length).map(s=>({s,p:s.products.slice().sort((a,b)=>(b.created||0)-(a.created||0))[0],sp:true}));
+ const used=new Set(sp.map(x=>x.p.id));
+ const rest=S.shops.filter(s=>!s.suspended).flatMap(s=>s.products.map(p=>({s,p,sp:false}))).filter(x=>!used.has(x.p.id)).sort((a,b)=>(b.p.created||0)-(a.p.created||0));
+ return sp.concat(rest).slice(0,FEAT.total)}
+function vCar(){const it=carItems();if(!it.length)return'';
+ return`<section class="band car"><div class="wrap"><div class="sh"><h2>Da scoprire nei negozi</h2><div class="row"><button class="btn sm" data-act="cprev" aria-label="Precedente">‹</button><button class="btn sm" data-act="cnext" aria-label="Successivo">›</button></div></div>
+ <div id="car" class="track" tabindex="0" aria-label="Prodotti in evidenza e ultimi arrivi">${it.map(x=>`<button class="slide" data-act="cshop" data-id="${x.s.id}"><img src="${esc(x.p.imgs?.[0]||x.s.imgs?.[0]||ph(x.p.name))}" alt=""><span class="sb">${x.sp?'<span class="spons">Sponsorizzato</span>':Date.now()-(x.p.created||0)<7*24*3600e3?'<span class="nuovo">Nuovo</span>':''}<b>${esc(x.p.name)}</b><span class="pr">${Number(x.p.price)?eur(x.p.price):'Gratis'}</span><span class="mut">${esc(x.s.name)}</span></span></button>`).join('')}</div></div></section>`}
+
+function vAccess(){
+ const shopP=`<div class="role"><h2>Negoziante</h2><p class="mut">Entra con un negozio di esempio o crea il tuo.</p><div class="list">${S.shops.map(s=>`<button class="btn" data-act="as" data-r="shop" data-id="${s.id}"><span>${esc(s.name)}</span><span class="tag">${esc(s.cat)}</span></button>`).join('')}</div></div>
+ <form id="nsf" class="card soft"><h3>Crea il profilo del tuo negozio</h3><div class="g2"><label>Nome del negozio<input id="ns-name" required></label><label>Titolare<input id="ns-owner" required></label><label>Email<input id="ns-email" type="email" required></label><label>Telefono<input id="ns-phone" type="tel" required></label><label>Indirizzo<input id="ns-addr" required></label><label>Categoria<select id="ns-cat">${opts(CATS)}</select></label><label>Comune<select id="ns-com">${opts(PLACES.map(p=>p.n),'Busto Arsizio')}</select></label></div><p><button class="btn pri" style="margin-top:12px">Crea negozio</button></p></form>`;
+ const userP=`<div class="role"><h2>Utente</h2><p class="mut">Entra con un utente di esempio o crea la tua utenza.</p><div class="list">${S.users.map(u=>`<button class="btn" data-act="as" data-r="user" data-id="${u.id}"><span>${esc(u.name)}</span><span class="tag">${esc(SPOTS[u.spot]?.n||'')}</span></button>`).join('')}</div></div>
+ <form id="nuf" class="card soft"><h3>Crea la tua utenza</h3><div class="g2"><label>Nome<input id="nu-name" required></label><label>Email<input id="nu-email" type="email" required></label><label>Dove ti trovi ora<select id="nu-spot">${SPOTS.map((s,i)=>`<option value="${i}">${esc(s.n)}</option>`).join('')}</select></label></div><p><button class="btn pri" style="margin-top:12px">Crea utenza</button></p></form>`;
+ return`<div class="band hero"><div class="wrap"><h1>Le promozioni dei negozi vicino a te</h1>
+ <div class="pick"><button class="btn bigbtn${AR==='shop'?' sel':''}" data-act="ar" data-k="shop" aria-pressed="${AR==='shop'}">Sono un negoziante</button><button class="btn bigbtn${AR==='user'?' sel':''}" data-act="ar" data-k="user" aria-pressed="${AR==='user'}">Sono un utente</button></div></div></div>
+ ${vCar()}
+ ${AR?`<div class="band" id="accpanel"><div class="wrap split">${AR==='shop'?shopP:userP}</div></div>`:''}
+ <div class="band adm"><div class="wrap row"><button class="lnk" data-act="as" data-r="admin">Accesso amministratore</button><button class="lnk" data-act="reset">Ripristina dati di esempio</button></div></div>`}
+
+// ---------- NEGOZIANTE ----------
+let PF={mode:'raggio',km:1,comune:'Busto Arsizio',prov:'Varese',title:'',text:'',discount:20,pid:'',cat:''},SR=1;
+function vShop(sh){if(!PF.cat||PF.sid!==sh.id){PF.cat=sh.cat;PF.sid=sh.id;PF.pid=''}
+ const d=passaggi(sh),hist=S.promos.filter(p=>p.shopId===sh.id).sort((a,b)=>b.at-a.at);
+ const sold=p=>S.users.filter(u=>u.inbox.some(i=>i.pid===p.id&&i.sold)).length;
+ const opened=p=>S.users.filter(u=>u.inbox.some(i=>i.pid===p.id&&i.st==='portami')).length;
+ const mx=Math.max(1,...d.map(x=>x.c[SR]));
+ return`<div class="band hero"><div class="wrap split"><div>${gal(sh.imgs,sh.name,'hgal')}<h1>${esc(sh.name)}</h1><p>${esc(sh.cat)}<br>${esc(sh.addr)}, ${esc(sh.comune)}</p><p>Titolare ${esc(sh.owner)} · ${esc(sh.phone||'telefono mancante')} · ${esc(sh.email)}</p>${sh.suspended?'<p class="warn" style="color:#fff">Account sospeso dall\'amministratore</p>':''}<div class="row" style="margin-top:14px"><button class="btn on-dark" data-act="editshop">Modifica profilo</button><button class="btn on-dark" data-act="photos" data-k="shop" data-id="${sh.id}">Foto del negozio (${sh.imgs.length})</button><a class="btn on-dark" href="#promo">Nuova promozione</a></div></div>
+ <div class="card" style="color:var(--ink)"><p class="mut">Crediti disponibili</p><p class="big">${num(sh.credits)}</p><p class="mut">1 credito per ogni persona raggiunta da una promozione.</p><a class="btn" href="#crediti" style="margin-top:8px">Compra crediti</a></div></div></div>
+
+ <section class="band" id="prodotti"><div class="wrap"><div class="sh"><h2>I tuoi prodotti</h2><button class="btn pri" data-act="addp">Aggiungi prodotto</button></div>
+ <div class="prods">${sh.products.map(p=>`<article class="prod">${gal(p.imgs,p.name)}<div class="pb"><h4>${esc(p.name)}</h4><p class="pr">${Number(p.price)?eur(p.price):'Gratis'}</p><p class="mut">${esc(p.desc)}</p><div class="row"><button class="btn sm" data-act="photos" data-k="prod" data-id="${p.id}">Foto (${p.imgs.length})</button><button class="btn sm" data-act="editp" data-id="${p.id}">Modifica</button><button class="btn sm ghost" data-act="delp" data-id="${p.id}">Elimina</button></div></div></article>`).join('')||'<p class="mut">Nessun prodotto ancora. Aggiungi il primo con le sue foto.</p>'}</div></div></section>
+
+ <section class="band soft" id="promo"><div class="wrap"><h2>Nuova promozione</h2><p class="mut">La notifica arriva solo a chi ha l'app attiva, ha le notifiche accese in quel momento e ha scelto la categoria della promozione.</p>
+ <form id="pf"><div class="g2"><label>Titolo<input id="pt" required maxlength="60" value="${esc(PF.title)}" placeholder="Es. Piega a 15 euro solo oggi"></label><label>Sconto %<input id="pd" type="number" min="0" max="90" value="${esc(PF.discount)}"></label>
+ <label>Prodotto collegato<select id="pp"><option value="">Nessuno</option>${sh.products.map(p=>`<option value="${p.id}"${p.id===PF.pid?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label><label>Categoria della promozione<select id="pc">${opts(CATS,PF.cat)}</select></label></div>
+ <label style="margin-top:12px">Messaggio<textarea id="px" rows="2" maxlength="160" placeholder="Cosa vede il cliente nella notifica">${esc(PF.text)}</textarea></label>
+ <fieldset><legend>A chi la mandi</legend><div class="chips">${MODES.map(([v,l])=>`<label class="chip"><input type="radio" name="pm" value="${v}"${PF.mode===v?' checked':''}>${l}</label>`).join('')}</div><div id="tgt" style="margin-top:12px">${tgtHTML()}</div></fieldset>
+ <div id="prev">${prevHTML(sh)}</div>
+ <button class="btn pri">Invia promozione</button></form></div></section>
+
+ <section class="band" id="passaggi"><div class="wrap"><h2>Quante persone con l'app passano vicino al negozio</h2><p class="mut">Persone diverse con l'app attiva rilevate ogni giorno entro la distanza scelta. Tocca una distanza per vedere gli ultimi 7 giorni.</p>
+ <div class="kpis">${RINGS.map((r,i)=>`<button class="kpi" data-act="sr" data-i="${i}" aria-pressed="${i===SR}"><span class="mut">Entro ${fmtD(r)}, oggi</span><strong>${num(d[6].c[i])}</strong><span class="mut">${num(d.reduce((a,x)=>a+x.c[i],0))} in 7 giorni</span></button>`).join('')}</div>
+ <div class="bars">${d.map(x=>`<div class="bar"><span>${x.d.toLocaleDateString('it-IT',{weekday:'short',day:'numeric'})}</span><i style="width:${(x.c[SR]/mx*100).toFixed(1)}%"></i><b>${num(x.c[SR])}</b></div>`).join('')}</div></div></section>
+
+ <section class="band" id="evidenza"><div class="wrap"><div class="split"><div><h2>Metti in evidenza il negozio</h2><p>Il tuo ultimo prodotto compare tra i primi del carosello in homepage, con la scritta «Sponsorizzato». Costa ${FEAT.cost} crediti per ${FEAT.days} giorni. I posti sono al massimo ${FEAT.max} alla volta.</p></div>
+ <div class="card">${featOn(sh)?`<p class="mut">In evidenza fino al</p><p class="big2">${new Date(sh.featUntil).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'})}</p><button class="btn pri" data-act="feat" style="margin-top:12px">Prolunga di ${FEAT.days} giorni (${FEAT.cost} crediti)</button>`:featCount()>=FEAT.max?`<p class="warn">I ${FEAT.max} posti in evidenza sono tutti occupati.</p><p class="mut">Si libera un posto il ${new Date(Math.min(...S.shops.filter(featOn).map(x=>x.featUntil))).toLocaleDateString('it-IT',{day:'numeric',month:'long'})}.</p>`:!sh.products.length?`<p class="mut">Aggiungi almeno un prodotto per andare in evidenza.</p>`:`<p class="mut">Posti liberi: ${FEAT.max-featCount()} su ${FEAT.max}</p><button class="btn pri" data-act="feat" style="margin-top:12px">Metti in evidenza per ${FEAT.days} giorni (${FEAT.cost} crediti)</button>`}</div></div></div></section>
+ <section class="band soft" id="crediti"><div class="wrap"><h2>Compra crediti</h2><div class="packs">${PACKS.map((p,i)=>`<div class="pack"><p class="mut">Pacchetto ${p.n}</p><strong>${num(p.c)} crediti</strong><p>${eur(p.e)} · ${eur(p.e/p.c)} a persona</p><button class="btn pri" data-act="buy" data-i="${i}" style="margin-top:8px">Acquista</button></div>`).join('')}</div>
+ <h3 style="margin-top:22px">Acquisti</h3><div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Pacchetto</th><th>Crediti</th><th>Importo</th></tr></thead><tbody>${S.tx.filter(t=>t.shopId===sh.id).map(t=>`<tr><td>${fmtT(t.at)}</td><td>${esc(t.pack)}</td><td>${num(t.credits)}</td><td>${eur(t.eur)}</td></tr>`).join('')||'<tr><td colspan="4" class="mut">Nessun acquisto</td></tr>'}</tbody></table></div></div></section>
+
+ <section class="band" id="storico"><div class="wrap"><h2>Promozioni inviate</h2><form id="qrf" class="card soft" style="margin-bottom:16px"><h3>Registra una vendita con il QR</h3><p class="mut">Quando un cliente compra con una promozione, scansiona il suo QR: il cliente riceve ${PTS.sale} punti e tu vedi la vendita qui sotto. Nel prototipo scrivi il codice che compare sotto il QR.</p><div class="row" style="align-items:end"><label style="flex:1;min-width:200px">Codice del QR<input id="qr-code" placeholder="Es. J-7K2Q9M" autocomplete="off"></label><button class="btn pri">Registra vendita</button></div></form><div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Promozione</th><th>Destinatari</th><th>Raggiunti</th><th>Crediti</th><th>Portami al negozio</th><th>Vendite con QR</th></tr></thead><tbody>${hist.map(p=>`<tr><td>${fmtT(p.at)}</td><td>${esc(p.title)}${p.cancelled?' <span class="tag">annullata</span>':''}</td><td>${esc(tDesc(p.t))}</td><td>${num(p.reach)}</td><td>${num(p.cost)}</td><td>${opened(p)}</td><td>${sold(p)}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">Nessuna promozione ancora</td></tr>'}</tbody></table></div></div></section>`}
+function tgtHTML(){const m=PF.mode;
+ if(m==='raggio')return`<div class="chips">${[.5,1,2,3,5,10].map(k=>`<label class="chip"><input type="radio" name="pk" value="${k}"${PF.km==k?' checked':''}>${fmtD(k*1000)}</label>`).join('')}</div><label style="margin-top:10px;max-width:260px">Oppure scrivi i km<input id="pkm" type="number" min="0.1" max="100" step="0.1" value="${PF.km}"></label>`;
+ if(m==='comune')return`<label style="max-width:320px">Comune<select id="pco">${opts(PLACES.map(p=>p.n),PF.comune)}</select></label>`;
+ if(m==='provincia')return`<label style="max-width:320px">Provincia<select id="ppr">${opts(PROVS,PF.prov)}</select></label>`;
+ if(m==='regione')return`<label style="max-width:320px">Regione<select id="prg"><option>Lombardia</option></select></label><p class="note">Le altre regioni si aggiungono quando l'app arriva lì.</p>`;
+ return`<p>Tutte le persone con l'app attiva interessate alla categoria, anche fuori Busto Arsizio.</p>`}
+function tgt(){return{mode:PF.mode,km:PF.km,comune:PF.comune,prov:PF.prov}}
+function prevHTML(sh){const t=tgt(),r=reach(t,PF.cat,sh),viewR=t.mode==='raggio'?Math.max(1100,t.km*1150):3300;
+ const dots=CROWD.filter(p=>dist(sh,p)<viewR*1.05).map(p=>({lat:p.lat,lng:p.lng,hit:p.on&&p.cats.includes(PF.cat)&&inTarget(t,sh,p,p.c,p.p)}));
+ const rings=t.mode==='raggio'?RINGS.filter(x=>x<t.km*1000*.8).concat(t.km*1000):RINGS;
+ return`<div class="prev"><div>${radar(sh,viewR,{dots,rings,me:sh.name})}</div><div><p class="big">${num(r.n)}</p><p>persone con l'app attiva interessate a «${esc(PF.cat)}» riceveranno la notifica (${esc(tDesc(t).toLowerCase())}).</p><p class="big2">${num(r.n)} crediti</p><p class="mut">Saldo dopo l'invio: ${num(sh.credits-r.n)}. I punti rossi sulla mappa sono i destinatari.</p>${sh.credits<r.n?`<p class="warn">Crediti insufficienti: restringi la zona o <a href="#crediti">compra un pacchetto</a>.</p>`:''}</div></div>`}
+
+// ---------- UTENTE ----------
+let UF={cat:'',km:3000,only:false};
+function vUser(u){const now=Date.now();
+ const recent=u.inbox.filter(i=>now-i.at<24*3600e3&&!promoBy(i.pid)?.cancelled);
+ const shops=S.shops.filter(s=>!s.suspended).map(s=>({s,m:dist(u,s),pr:recent.filter(i=>promoBy(i.pid)?.shopId===s.id).map(i=>promoBy(i.pid))[0]})).sort((a,b)=>a.m-b.m);
+ const list=shops.filter(x=>x.m<=UF.km&&(!UF.cat||x.s.cat===UF.cat)&&(!UF.only||x.pr));
+ const unread=u.inbox.filter(i=>i.st==='nuova'&&promoBy(i.pid)&&!promoBy(i.pid).cancelled);
+ const nav=s=>`https://www.google.com/maps/dir/?api=1&origin=${u.lat},${u.lng}&destination=${s.lat},${s.lng}&travelmode=walking`;
+ const notif=unread.map(i=>{const p=promoBy(i.pid),s=shopBy(p.shopId);if(!s)return'';const pr=s.products.find(x=>x.id===p.productId),im=pr?.imgs.length?pr.imgs:s.imgs;return`<div class="notif">${gal(im,pr?.name||s.name,'ngal')}<div><p><b>${esc(s.name)}</b> · a ${fmtD(dist(u,s))}</p><h3 style="color:#fff;margin:.2em 0">${esc(p.title)}${p.discount?` · -${esc(p.discount)}%`:''}</h3><p>${esc(p.text)}</p>${contacts(s)}<div class="row" style="margin-top:10px"><a class="btn" href="${nav(s)}" target="_blank" rel="noopener" data-act="go" data-pid="${p.id}">Portami al negozio</a><button class="btn" data-act="qr" data-pid="${p.id}">QR per l'acquisto</button><button class="btn ghost" data-act="later" data-pid="${p.id}">Non ora</button></div></div></div>`}).join('');
+ return`<div class="band hero"><div class="wrap"><div class="row" style="gap:16px;margin-bottom:8px"><img class="av" src="${esc(u.imgs[0]||ph(u.name))}" alt="Foto profilo"><h1 style="margin:0">Ciao ${esc(u.name.split(' ')[0])}</h1></div><p><a href="#punti" style="color:#fff;font-weight:700">${num(ptsOf(u))} punti</a> · Sei a ${esc(SPOTS[u.spot]?.n||nearest(u).n)}. ${u.notif?'Le notifiche sono accese'+(u.from==='00:00'&&u.to==='23:59'?' tutto il giorno.':` dalle ${esc(u.from)} alle ${esc(u.to)}.`):'Le notifiche sono spente: non ricevi promozioni.'}</p></div></div>
+ <section class="band"><div class="wrap">${notif}
+ <div class="split"><div><h2>Intorno a te</h2>${radar(u,3300,{marks:shops.filter(x=>x.m<3300).map(x=>({lat:x.s.lat,lng:x.s.lng,label:x.s.name.length>18?x.s.name.slice(0,17)+'…':x.s.name,cls:x.pr?'hot':'',ping:!!x.pr})),me:'Tu'})}<p class="note" style="text-align:center">In rosso i negozi con una promozione per te. Nell'app Android questa vista è su Google Maps.</p></div>
+ <div><h2>Negozi vicini</h2><div class="g2"><label>Categoria<select id="uf-cat"><option value="">Tutte</option>${opts(CATS,UF.cat)}</select></label><label>Distanza<select id="uf-km">${[[500,'500 m'],[1000,'1 km'],[2000,'2 km'],[3000,'3 km'],[1e9,'Qualsiasi']].map(([v,l])=>`<option value="${v}"${UF.km==v?' selected':''}>${l}</option>`).join('')}</select></label></div><label class="switch" style="margin:10px 0"><input type="checkbox" id="uf-only"${UF.only?' checked':''}>Solo con promozione</label>
+ <div>${list.map(x=>`<div class="shop"><img src="${esc(x.s.imgs[0]||x.s.products[0]?.imgs[0]||ph(x.s.name))}" alt=""><div><h4>${esc(x.s.name)}</h4><p class="mut">${esc(x.s.cat)} · ${fmtD(x.m)} · ${esc(x.s.addr)}</p>${x.pr?`<p><span class="tag hot">${esc(x.pr.title)}</span></p>`:''}<details><summary>Prodotti (${x.s.products.length})</summary>${x.s.products.map(p=>`<p>${esc(p.name)} · ${Number(p.price)?eur(p.price):'Gratis'}</p>`).join('')}</details>${contacts(x.s)}<div class="row"><button class="btn sm" data-act="cshop" data-id="${x.s.id}">Vedi negozio e foto</button><a class="btn sm pri" href="${nav(x.s)}" target="_blank" rel="noopener">Portami al negozio</a></div></div></div>`).join('')||'<p class="mut">Nessun negozio con questi filtri.</p>'}</div></div></div></div></section>
+ <section class="band" id="punti"><div class="wrap"><div class="split"><div><h2>I tuoi punti</h2><p class="big">${num(ptsOf(u))}</p><p>Guadagni ${PTS.open} punto quando apri una notifica (massimo ${PTS.openCap} al giorno) e ${PTS.sale} punti quando compri con il QR della promozione.</p>
+ <div class="bars" style="margin-top:16px">${PRIZES.map((z,i)=>`<div><div class="row" style="justify-content:space-between"><b>${esc(z.n)}</b><span class="mut">${num(z.p)} punti</span></div><div class="pbar"><i style="width:${Math.min(100,ptsOf(u)/z.p*100).toFixed(1)}%"></i></div>${ptsOf(u)>=z.p?`<button class="btn sm pri" data-act="prize" data-i="${i}" style="margin-top:6px">Richiedi il premio</button>`:''}</div>`).join('')}</div><p class="note">Premi di esempio.</p></div>
+ <div><h3>Movimenti</h3><div class="scroll"><table class="stack"><thead><tr><th>Quando</th><th>Motivo</th><th>Punti</th></tr></thead><tbody>${(u.pts||[]).slice().reverse().map(x=>`<tr><td>${fmtT(x.at)}</td><td>${esc(x.why)}</td><td>${x.n>0?'+':''}${num(x.n)}</td></tr>`).join('')||'<tr><td colspan="3" class="mut">Nessun punto ancora</td></tr>'}</tbody></table></div></div></div></div></section>
+ <section class="band soft"><div class="wrap"><h2>Le tue preferenze</h2><div class="split"><div><h3>Promozioni che vuoi ricevere</h3><label class="switch" style="margin-bottom:12px"><input type="checkbox" id="up-all"${u.all?' checked':''}>Qualsiasi categoria</label><div class="chips">${CATS.map((c,i)=>`<label class="chip"><input type="checkbox" data-chg="pref" data-c="${i}"${u.all||u.prefs.includes(c)?' checked':''}${u.all?' disabled':''}>${esc(c)}</label>`).join('')}</div></div>
+ <div class="card"><h3>Notifiche</h3><label class="switch"><input type="checkbox" id="up-notif"${u.notif?' checked':''}>Ricevi notifiche</label><div class="g2" style="margin-top:12px"><label>Dalle<input type="time" id="up-from" value="${esc(u.from)}"></label><label>Alle<input type="time" id="up-to" value="${esc(u.to)}"></label></div>
+ <label style="margin-top:12px">Dove ti trovi ora<select id="up-spot">${SPOTS.map((s,i)=>`<option value="${i}"${u.spot==i?' selected':''}>${esc(s.n)}</option>`).join('')}</select></label><p class="note">Nell'app vera la posizione arriva dal GPS del telefono.</p><div class="row" style="margin-top:10px"><button class="btn" data-act="edituser">Modifica profilo</button><button class="btn" data-act="photos" data-k="user" data-id="${u.id}">Foto profilo (${u.imgs.length})</button></div></div></div></div></section>
+ <section class="band"><div class="wrap"><h2>Promozioni ricevute</h2><div class="scroll"><table class="stack"><thead><tr><th>Quando</th><th>Negozio</th><th>Promozione</th><th>Stato</th><th>QR acquisto</th></tr></thead><tbody>${u.inbox.slice().sort((a,b)=>b.at-a.at).map(i=>{const p=promoBy(i.pid),s=p&&shopBy(p.shopId);return p&&s?`<tr><td>${fmtT(i.at)}</td><td>${esc(s.name)}</td><td>${esc(p.title)}</td><td>${p.cancelled?'Annullata':{nuova:'Da leggere',aperta:'Letta',portami:'Percorso aperto'}[i.st]}</td><td>${i.sold?`Acquisto registrato, +${PTS.sale} punti`:p.cancelled?'':`<button class="btn sm" data-act="qr" data-pid="${p.id}">Mostra QR</button>`}</td></tr>`:''}).join('')||'<tr><td colspan="5" class="mut">Nessuna promozione ricevuta</td></tr>'}</tbody></table></div></div></section>`}
+
+// ---------- AMMINISTRATORE ----------
+let AT='shops';
+function vAdmin(){const sold=S.tx.reduce((a,t)=>a+t.eur,0);
+ const tabs=[['shops','Negozianti',S.shops.length],['users','Utenti',S.users.length],['promos','Promozioni',S.promos.length],['tx','Acquisti crediti',S.tx.length]];
+ let body='';
+ if(AT==='shops')body=`<table class="stack"><thead><tr><th>Negozio</th><th>Categoria</th><th>Prodotti</th><th>Crediti</th><th>In evidenza</th><th>Stato</th><th>Azioni</th></tr></thead><tbody>${S.shops.map(s=>`<tr><td><b>${esc(s.name)}</b><br><span class="mut">${esc(s.owner)} · ${esc(s.phone)} · ${esc(s.email)}</span></td><td>${esc(s.cat)}</td><td>${s.products.length}</td><td>${num(s.credits)}</td><td>${featOn(s)?'Fino al '+new Date(s.featUntil).toLocaleDateString('it-IT',{day:'numeric',month:'short'}):'No'}</td><td>${s.suspended?'Sospeso':'Attivo'}</td><td><div class="row">${featOn(s)?`<button class="btn sm" data-act="unfeat" data-id="${s.id}">Togli evidenza</button>`:''}<button class="btn sm blue" data-act="imp" data-r="shop" data-id="${s.id}">Apri la sua pagina</button><button class="btn sm" data-act="ed" data-k="shop" data-id="${s.id}">Modifica</button><button class="btn sm ghost" data-act="del" data-k="shop" data-id="${s.id}">Elimina</button></div></td></tr>`).join('')}</tbody></table>`;
+ if(AT==='users')body=`<table class="stack"><thead><tr><th>Utente</th><th>Posizione</th><th>Preferenze</th><th>Notifiche</th><th>Punti</th><th>Stato</th><th>Azioni</th></tr></thead><tbody>${S.users.map(u=>`<tr><td><b>${esc(u.name)}</b><br><span class="mut">${esc(u.email)}</span></td><td>${esc(SPOTS[u.spot]?.n||'')}</td><td>${u.all?'Tutte':esc(u.prefs.join(', ')||'Nessuna')}</td><td>${u.notif?`${esc(u.from)}–${esc(u.to)}`:'Spente'}</td><td>${num(ptsOf(u))}</td><td>${u.suspended?'Sospeso':'Attivo'}</td><td><div class="row"><button class="btn sm" data-act="adjpts" data-id="${u.id}">Correggi punti</button><button class="btn sm blue" data-act="imp" data-r="user" data-id="${u.id}">Apri la sua pagina</button><button class="btn sm" data-act="ed" data-k="user" data-id="${u.id}">Modifica</button><button class="btn sm ghost" data-act="del" data-k="user" data-id="${u.id}">Elimina</button></div></td></tr>`).join('')}</tbody></table>`;
+ if(AT==='promos')body=`<table class="stack"><thead><tr><th>Data</th><th>Negozio</th><th>Promozione</th><th>Destinatari</th><th>Raggiunti</th><th>Azioni</th></tr></thead><tbody>${S.promos.slice().sort((a,b)=>b.at-a.at).map(p=>`<tr><td>${fmtT(p.at)}</td><td>${esc(shopBy(p.shopId)?.name||'Negozio eliminato')}</td><td>${esc(p.title)}${p.cancelled?' <span class="tag">annullata</span>':''}</td><td>${esc(tDesc(p.t))}</td><td>${num(p.reach)}</td><td><div class="row"><button class="btn sm" data-act="ed" data-k="promo" data-id="${p.id}">Modifica</button><button class="btn sm ghost" data-act="refund" data-id="${p.id}">Rimborsa crediti</button></div></td></tr>`).join('')||'<tr><td colspan="6" class="mut">Nessuna promozione</td></tr>'}</tbody></table>`;
+ if(AT==='tx')body=`<table class="stack"><thead><tr><th>Data</th><th>Negozio</th><th>Pacchetto</th><th>Crediti</th><th>Importo</th></tr></thead><tbody>${S.tx.slice().sort((a,b)=>b.at-a.at).map(t=>`<tr><td>${fmtT(t.at)}</td><td>${esc(shopBy(t.shopId)?.name||'Negozio eliminato')}</td><td>${esc(t.pack)}</td><td>${num(t.credits)}</td><td>${eur(t.eur)}</td></tr>`).join('')}</tbody></table>`;
+ return`<div class="band hero"><div class="wrap"><h1>Pannello amministratore</h1><p>Vedi ogni negozio e ogni utente. Con «Apri la sua pagina» entri nella sua pagina e puoi correggere profilo, prodotti, foto e promozioni al suo posto.</p></div></div>
+ <section class="band"><div class="wrap"><div class="kpis">${[['Negozi',S.shops.length],['Posti in evidenza occupati',featCount()+' su '+FEAT.max],['Utenti registrati',S.users.length],['Promozioni inviate',S.promos.length],['Crediti venduti',eur(sold)]].map(([l,v])=>`<div class="kpi" style="cursor:default"><span class="mut">${l}</span><strong>${typeof v==='number'?num(v):v}</strong></div>`).join('')}</div>
+ <div class="tabs">${tabs.map(([k,l,n])=>`<button class="btn" data-act="at" data-k="${k}" aria-pressed="${AT===k}">${l} (${n})</button>`).join('')}</div><div class="scroll">${body}</div></div></section>`}
+
+// ---------- RENDER ----------
+function render(){const c=cur(),h=location.hash.slice(1);
+ const v=!c||h==='accesso'?'accesso':{shop:'negozio',user:'utente',admin:'admin'}[c.role];
+ let html='',name='';
+ if(v==='negozio'){const sh=shopBy(c.id);if(!sh){S.session=null;return render()}html=vShop(sh);name=sh.name}
+ else if(v==='utente'){const u=userBy(c.id);if(!u){S.session=null;return render()}html=vUser(u);name=u.name}
+ else if(v==='admin'){html=vAdmin();name='Amministratore'}
+ else html=vAccess();
+ $('#app').innerHTML=html;
+ $('#who').innerHTML=S.session?`<span>${esc(isAdmin()?'Amministratore':name)}</span>${v==='accesso'?`<button class="btn on-dark" data-act="back">Torna alla mia pagina</button>`:`<a class="btn on-dark" href="#accesso">Cambia account</a>`}<button class="btn on-dark" data-act="out">Esci</button>`:`<span class="note">Prototipo dimostrativo</span>`;
+ $('#impbar').innerHTML=S.session?.imp&&v!=='accesso'?`<div class="imp"><div class="band"><div class="wrap"><b>Stai gestendo la pagina di ${esc(name)} come amministratore. Ogni modifica è salvata sul suo account.</b><button class="btn on-dark" data-act="unimp">Torna al pannello</button></div></div></div>`:'';
+ if(v!=='accesso'&&h!==v&&!['prodotti','promo','passaggi','evidenza','crediti','storico','punti'].includes(h))history.replaceState(null,'','#'+v);
+ save()}
+function enter(role,id){S.session={role,id};history.replaceState(null,'','#'+{shop:'negozio',user:'utente',admin:'admin'}[role]);render();scrollTo(0,0)}
+
+const A={
+ close,
+ as:d=>enter(d.r,d.id),
+ ar:d=>{AR=AR===d.k?'':d.k;render();document.getElementById('accpanel')?.scrollIntoView?.({behavior:'smooth'})},
+ back:()=>{history.replaceState(null,'','#x');render()},
+ out:()=>{S.session=null;history.replaceState(null,'','#accesso');render()},
+ reset:()=>ask('Ripristinare i dati di esempio? Negozi, utenti e promozioni creati andranno persi.',()=>{S=seed();norm();save();render();toast('Dati di esempio ripristinati')}),
+ editshop:()=>editModal('shop',shopBy(cur().id),'Profilo del negozio'),
+ edituser:()=>editModal('user',userBy(cur().id),'Il tuo profilo'),
+ addp:()=>{modal(`<h3>Nuovo prodotto</h3><form id="npf"><label>Nome prodotto o servizio<input id="np-name" required></label><label>Prezzo in euro<input id="np-price" type="number" step="0.01" min="0" required></label><label>Descrizione<textarea id="np-desc" rows="2"></textarea></label><label>Foto (puoi sceglierne più di una)<input id="np-img" type="file" accept="image/*" multiple></label><div class="row"><button class="btn pri">Aggiungi</button><button type="button" class="btn" data-act="close">Annulla</button></div></form>`);
+  $('#npf').onsubmit=async e=>{e.preventDefault();const imgs=[];for(const f of $('#np-img').files){try{imgs.push(await readImg(f))}catch(x){toast('Una foto non è leggibile')}}
+   shopBy(cur().id).products.push({id:uid('p'),name:$('#np-name').value.trim(),price:$('#np-price').value,desc:$('#np-desc').value.trim(),imgs,created:Date.now()});close();render();toast('Prodotto aggiunto')}},
+ editp:d=>editModal('prod',shopBy(cur().id).products.find(p=>p.id===d.id),'Modifica prodotto'),
+ delp:d=>ask('Eliminare questo prodotto?',()=>{const s=shopBy(cur().id);s.products=s.products.filter(p=>p.id!==d.id);render();toast('Prodotto eliminato')}),
+ photos:d=>photoMgr(d.k,d.id),
+ pfirst:d=>{const o=getT(d.k,d.id);const [x]=o.imgs.splice(+d.i,1);o.imgs.unshift(x);render();photoMgr(d.k,d.id)},
+ prot:async d=>{const o=getT(d.k,d.id);o.imgs[+d.i]=await rotate(o.imgs[+d.i]);render();photoMgr(d.k,d.id)},
+ pdel:d=>{const o=getT(d.k,d.id);o.imgs.splice(+d.i,1);render();photoMgr(d.k,d.id)},
+ gp:(d,el)=>galStep(el,-1),gn:(d,el)=>galStep(el,1),
+ sr:d=>{SR=+d.i;render();document.getElementById('passaggi')?.scrollIntoView()},
+ buy:d=>{const p=PACKS[d.i],s=shopBy(cur().id);modal(`<h3>Pacchetto ${p.n}: ${num(p.c)} crediti</h3><p>Totale ${eur(p.e)}. Nel portale vero qui si apre il pagamento con carta (per esempio Stripe).</p><div class="row" style="margin-top:12px"><button class="btn pri" id="pay">Paga ${eur(p.e)} (simulato)</button><button class="btn" data-act="close">Annulla</button></div>`);
+  $('#pay').onclick=()=>{s.credits+=p.c;S.tx.push({id:uid('t'),shopId:s.id,pack:p.n,credits:p.c,eur:p.e,at:Date.now()});close();render();toast(`Aggiunti ${num(p.c)} crediti`)}},
+ go:d=>{const u=userBy(cur().id),i=u.inbox.find(i=>i.pid===d.pid);if(i){i.st='portami';openItem(u,i)}setTimeout(render,50)},
+ qr:d=>{const u=userBy(cur().id),i=u.inbox.find(i=>i.pid===d.pid);if(!i)return;if(i.st==='nuova')i.st='aperta';openItem(u,i);render();showQR(u,i)},
+ prize:d=>{const u=userBy(cur().id),z=PRIZES[+d.i];if(ptsOf(u)<z.p)return;ask(`Usare ${num(z.p)} punti per ${z.n}?`,()=>{award(u,-z.p,'Premio richiesto: '+z.n);render();toast('Richiesta del premio inviata')})},
+ adjpts:d=>{const u=userBy(d.id);modal(`<h3>Correggi i punti di ${esc(u.name)}</h3><p>Saldo attuale: ${num(ptsOf(u))}</p><form id="apf"><label>Punti da aggiungere (negativo per togliere)<input id="ap-n" type="number" step="1" required></label><label>Motivo<input id="ap-w" required></label><div class="row"><button class="btn pri">Salva</button><button type="button" class="btn" data-act="close">Annulla</button></div></form>`);$('#apf').onsubmit=e=>{e.preventDefault();award(u,parseInt($('#ap-n').value)||0,'Correzione assistenza: '+$('#ap-w').value.trim());close();render();toast('Punti aggiornati')}},
+ later:d=>{const u=userBy(cur().id),i=u.inbox.find(i=>i.pid===d.pid);if(i){i.st='aperta';openItem(u,i)}render()},
+ at:d=>{AT=d.k;render()},
+ imp:d=>{S.session.imp={role:d.r,id:d.id};history.replaceState(null,'','#'+(d.r==='shop'?'negozio':'utente'));render();scrollTo(0,0)},
+ unimp:()=>{S.session.imp=null;history.replaceState(null,'','#admin');render();scrollTo(0,0)},
+ ed:d=>editModal(d.k,d.k==='shop'?shopBy(d.id):d.k==='user'?userBy(d.id):promoBy(d.id)),
+ del:d=>ask(d.k==='shop'?'Eliminare questo negozio e i suoi prodotti?':'Eliminare questo utente?',()=>{if(d.k==='shop')S.shops=S.shops.filter(s=>s.id!==d.id);else S.users=S.users.filter(u=>u.id!==d.id);render();toast('Eliminato')}),
+ feat:()=>{const sh=shopBy(cur().id),ext=featOn(sh);if(!ext&&featCount()>=FEAT.max)return toast('Posti in evidenza occupati');if(sh.credits<FEAT.cost)return toast('Crediti insufficienti');
+  ask(`${ext?'Prolungare':'Mettere'} in evidenza ${sh.name} per ${FEAT.days} giorni, per ${FEAT.cost} crediti?`,()=>{sh.credits-=FEAT.cost;sh.featUntil=Math.max(Date.now(),sh.featUntil||0)+FEAT.days*24*3600e3;render();toast('Il negozio è in evidenza nel carosello')})},
+ unfeat:d=>ask('Togliere questo negozio dal carosello in evidenza? I crediti non vengono restituiti in automatico.',()=>{shopBy(d.id).featUntil=0;render();toast('Tolto dall\'evidenza')}),
+ cprev:()=>carStep(-1),cnext:()=>carStep(1),
+ cshop:d=>{const s=shopBy(d.id);if(!s)return;modal(`${gal(s.imgs,s.name,'hgal')}<h3>${esc(s.name)}</h3><p class="mut">${esc(s.cat)} · ${esc(s.addr)}, ${esc(s.comune)}</p>${contacts(s)}<div class="prods" style="margin:14px 0">${s.products.map(p=>`<article class="prod">${gal(p.imgs,p.name)}<div class="pb"><h4>${esc(p.name)}</h4><p class="pr">${Number(p.price)?eur(p.price):'Gratis'}</p><p class="mut">${esc(p.desc)}</p></div></article>`).join('')}</div><div class="row"><a class="btn pri" href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}" target="_blank" rel="noopener">Portami al negozio</a><button class="btn" data-act="close">Chiudi</button></div>`)},
+ refund:d=>{const p=promoBy(d.id),s=shopBy(p.shopId);if(!s||p.refunded)return toast(p.refunded?'Crediti già rimborsati':'Negozio non trovato');ask(`Restituire ${num(p.cost)} crediti a ${s.name} e annullare la promozione?`,()=>{s.credits+=p.cost;p.refunded=true;p.cancelled=true;render();toast('Crediti rimborsati')})}};
+
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(el&&A[el.dataset.act]){if(el.tagName!=='A')e.preventDefault();A[el.dataset.act](el.dataset,el)}else if(e.target.id==='ov')close()});
+addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+
+function readImg(file){return new Promise((ok,ko)=>{const fr=new FileReader();fr.onerror=ko;fr.onload=()=>{const im=new Image();im.onerror=ko;im.onload=()=>{const s=Math.min(1,1024/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.72))};im.src=fr.result};fr.readAsDataURL(file)})}
+function rotate(src){return new Promise(ok=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=im.height;c.height=im.width;const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(Math.PI/2);x.drawImage(im,-im.width/2,-im.height/2);ok(c.toDataURL('image/jpeg',.72))};im.onerror=()=>ok(src);im.src=src})}
+
+document.addEventListener('submit',e=>{const f=e.target;
+ if(f.id==='nsf'){e.preventDefault();const pl=PLACES.find(p=>p.n===$('#ns-com').value)||PLACES[0];const s={id:uid('s'),name:$('#ns-name').value.trim(),owner:$('#ns-owner').value.trim(),email:$('#ns-email').value.trim(),phone:$('#ns-phone').value.trim(),imgs:[],addr:$('#ns-addr').value.trim(),cat:$('#ns-cat').value,comune:pl.n,lat:pl.lat+(Math.random()-.5)*.008,lng:pl.lng+(Math.random()-.5)*.01,credits:50,suspended:false,created:Date.now(),products:[]};S.shops.push(s);enter('shop',s.id);toast('Negozio creato con 50 crediti di benvenuto. Puoi correggere la posizione dal profilo.')}
+ if(f.id==='nuf'){e.preventDefault();const i=+$('#nu-spot').value;const u={id:uid('u'),name:$('#nu-name').value.trim(),email:$('#nu-email').value.trim(),spot:i,lat:SPOTS[i].lat,lng:SPOTS[i].lng,prefs:[],all:true,notif:true,from:'00:00',to:'23:59',suspended:false,inbox:[],imgs:[],created:Date.now()};S.users.push(u);enter('user',u.id);toast('Utenza creata. Scegli le categorie che ti interessano.')}
+ if(f.id==='qrf'){e.preventDefault();const sh=shopBy(cur().id);const c=$('#qr-code').value.trim().toUpperCase().replace(/^JAMPA:/,'').replace(/^J-?/,'J-');let hit=null;
+  S.users.forEach(u=>u.inbox.forEach(i=>{if(i.code===c)hit={u,i}}));
+  if(!hit)return toast('Codice non trovato');const p=promoBy(hit.i.pid);if(!p||p.shopId!==sh.id)return toast('Questo QR è di una promozione di un altro negozio');
+  if(hit.i.sold)return toast('Vendita già registrata per questo QR');
+  hit.i.sold=Date.now();if(hit.i.st==='nuova')hit.i.st='aperta';award(hit.u,PTS.sale,'Acquisto da '+sh.name+': '+p.title);hit.u.pts[hit.u.pts.length-1].kind='sale';render();toast(`Vendita registrata: ${PTS.sale} punti a ${hit.u.name}`)}
+ if(f.id==='pf'){e.preventDefault();const sh=shopBy(cur().id);readPF();if(!PF.title)return toast('Scrivi un titolo');if(sh.suspended)return toast('Account sospeso: contatta l\'assistenza');
+  const t=tgt(),r=reach(t,PF.cat,sh);if(!r.n)return toast('Nessuna persona raggiunta con questi filtri');if(sh.credits<r.n)return toast('Crediti insufficienti');
+  ask(`Inviare «${PF.title}» a ${num(r.n)} persone per ${num(r.n)} crediti?`,()=>{const p={id:uid('pr'),shopId:sh.id,title:PF.title,text:PF.text,discount:+PF.discount||0,productId:PF.pid,cat:PF.cat,t,at:Date.now(),reach:r.n,cost:r.n,cancelled:false};
+   S.promos.push(p);sh.credits-=r.n;r.us.forEach(u=>u.inbox.push({pid:p.id,at:p.at,st:'nuova',code:qcode()}));PF.title='';PF.text='';render();toast(`Promozione inviata a ${num(r.n)} persone`+(r.us.length?` (tra cui ${r.us.map(u=>u.name).join(', ')}: entra come utente per vederla)`:''))})}});
+
+function readPF(){const g=id=>document.getElementById(id);if(!g('pf'))return;PF.title=g('pt').value.trim();PF.text=g('px').value.trim();PF.discount=g('pd').value;PF.pid=g('pp').value;PF.cat=g('pc').value;
+ PF.mode=document.querySelector('[name=pm]:checked')?.value||'raggio';if(g('pco'))PF.comune=g('pco').value;if(g('ppr'))PF.prov=g('ppr').value}
+document.addEventListener('input',e=>{const el=e.target;
+ if(el.closest('#pf')){const was=PF.mode;readPF();if(el.name==='pk'){PF.km=+el.value;const k=document.getElementById('pkm');if(k)k.value=PF.km}if(el.id==='pkm'&&+el.value>0){PF.km=+el.value;document.querySelectorAll('[name=pk]').forEach(r=>r.checked=+r.value===PF.km)}
+  if(was!==PF.mode)$('#tgt').innerHTML=tgtHTML();$('#prev').innerHTML=prevHTML(shopBy(cur().id));return}
+ const c=cur();const u=c?.role==='user'&&userBy(c.id);
+ if(el.id==='uf-cat'){UF.cat=el.value;render()}
+ if(el.id==='uf-km'){UF.km=+el.value;render()}
+ if(el.id==='uf-only'){UF.only=el.checked;render()}
+ if(!u)return;
+ if(el.id==='up-all'){u.all=el.checked;if(!u.all&&!u.prefs.length)u.prefs=[];save();render()}
+ if(el.dataset.chg==='pref'){const cat=CATS[+el.dataset.c];u.prefs=el.checked?[...new Set([...u.prefs,cat])]:u.prefs.filter(x=>x!==cat);save()}
+ if(el.id==='up-notif'){u.notif=el.checked;render();toast(u.notif?'Notifiche accese':'Notifiche spente')}
+ if(el.id==='up-from'||el.id==='up-to'){u[el.id==='up-from'?'from':'to']=el.value||'00:00';save()}
+ if(el.id==='up-spot'){const i=+el.value;u.spot=i;u.lat=SPOTS[i].lat;u.lng=SPOTS[i].lng;render()}});
+document.addEventListener('change',async e=>{const el=e.target;if(el.dataset.chg==='addpics'&&el.files.length){const {k,id}=el.dataset,o=getT(k,id);let n=0;for(const f of el.files){try{o.imgs.push(await readImg(f));n++}catch(x){}}render();photoMgr(k,id);toast(n?`${n} foto aggiunte`:'Foto non leggibile')}});
+function galStep(el,k){const t=el.closest('.gal').querySelector('.gt'),n=t.children.length,i=Math.round(t.scrollLeft/t.clientWidth);const j=(i+k+n)%n;t.scrollTo({left:j*t.clientWidth,behavior:RM?'auto':'smooth'})}
+document.addEventListener('scroll',e=>{const t=e.target;if(t.classList?.contains('gt')){const c=t.parentNode.querySelector('.gc');if(c)c.textContent=`${Math.round(t.scrollLeft/t.clientWidth)+1}/${t.children.length}`}},true);
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(['prodotti','promo','passaggi','evidenza','crediti','storico','punti'].includes(h))return;render()});
+
+function carStep(k){const t=document.getElementById('car');if(!t)return;const sl=[...t.children];const w=sl[0].getBoundingClientRect().width+16;const max=t.scrollWidth-t.clientWidth;let x=t.scrollLeft+k*w;if(x>max+4)x=0;if(x<-4)x=max;t.scrollTo({left:x,behavior:RM?'auto':'smooth'})}
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;let hold=false;
+document.addEventListener('pointerover',e=>{hold=!!e.target.closest?.('#car')});
+document.addEventListener('focusin',e=>{if(e.target.closest?.('#car'))hold=true});
+document.addEventListener('keydown',e=>{if(document.activeElement?.id==='car'&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){e.preventDefault();carStep(e.key==='ArrowRight'?1:-1)}});
+let touchT=0;document.addEventListener('touchstart',e=>{if(e.target.closest?.('#car'))touchT=Date.now()},{passive:true});
+if(!RM)setInterval(()=>{if(!hold&&Date.now()-touchT>8000&&!$('#ov').classList.contains('open'))carStep(1)},4500);
+function start(d){S=d?.S||load()||seed();if(!S.v)S=seed();norm();if(S.v<2){S.v=2;S.shops.forEach(sh=>sh.products.forEach(p=>p.created??=sh.created));const m=S.shops.find(x=>x.name==='Moda Corso');if(m)m.featUntil=Date.now()+5*24*3600e3}window.claude?.hot?.snapshot?.(()=>({S}));render();const h=location.hash.slice(1);if(h&&h!=='accesso')document.getElementById(h)?.scrollIntoView()}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,345 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../main.dart';
+import 'accesso.dart';
+import 'foto.dart';
+import 'negoziante.dart' show posizioneAttuale;
+
+class UtentePage extends StatefulWidget {
+  const UtentePage({super.key});
+
+  @override
+  State<UtentePage> createState() => _UtentePageState();
+}
+
+class _UtentePageState extends State<UtentePage> {
+  @override
+  void initState() {
+    super.initState();
+    _inviaPosizione();
+  }
+
+  /// Dice al database dove si trova l'utente, così riceve le promozioni vicine.
+  /// TODO: aggiornarla anche in background e ricavare comune/provincia.
+  Future<void> _inviaPosizione() async {
+    try {
+      final p = await posizioneAttuale();
+      await db.rpc(
+        'aggiorna_posizione',
+        params: {'p_lat': p.latitude, 'p_lng': p.longitude},
+      );
+    } catch (e) {
+      if (mounted) avviso(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 3,
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('Jampa'),
+        actions: const [EsciButton()],
+        bottom: const TabBar(
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.white70,
+          tabs: [
+            Tab(text: 'Promozioni'),
+            Tab(text: 'Punti'),
+            Tab(text: 'Profilo'),
+          ],
+        ),
+      ),
+      body: const TabBarView(children: [_Ricevute(), _Punti(), _Preferenze()]),
+    ),
+  );
+}
+
+// ----------------------------------------------------------------- Promozioni ricevute
+class _Ricevute extends StatefulWidget {
+  const _Ricevute();
+
+  @override
+  State<_Ricevute> createState() => _RicevuteState();
+}
+
+class _RicevuteState extends State<_Ricevute> {
+  List<Map<String, dynamic>> _lista = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _carica();
+  }
+
+  Future<void> _carica() async {
+    final r = await db
+        .from('notifiche')
+        .select(
+          'id, stato, codice_qr, acquisto_il, creata_il, '
+          'promozioni(titolo, testo, sconto, annullata, negozi(nome, telefono, lat, lng))',
+        )
+        .eq('utente_id', db.auth.currentUser!.id)
+        .order('creata_il', ascending: false);
+    if (mounted) setState(() => _lista = List<Map<String, dynamic>>.from(r));
+  }
+
+  Future<void> _apri(Map<String, dynamic> n) async {
+    await db.rpc('apri_notifica', params: {'p_notifica': n['id']});
+    final p = n['promozioni'] as Map<String, dynamic>;
+    final s = p['negozi'] as Map<String, dynamic>;
+    if (!mounted) return;
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(p['titolo']),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '${s['nome']}${p['sconto'] != null ? ' · -${p['sconto']}%' : ''}',
+            ),
+            if (p['testo'] != null) Text(p['testo']),
+            const SizedBox(height: 16),
+            const Text('Mostra questo QR in cassa: guadagni 10 punti.'),
+            SizedBox(
+              width: 220,
+              height: 220,
+              child: QrImageView(data: 'JAMPA:${n['codice_qr']}'),
+            ),
+            Text(
+              n['codice_qr'],
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+        actions: [
+          if (s['telefono'] != null && s['telefono'] != '')
+            TextButton(
+              onPressed: () => launchUrl(Uri.parse('tel:${s['telefono']}')),
+              child: const Text('Chiama'),
+            ),
+          FilledButton(
+            onPressed: () async {
+              await db.rpc(
+                'apri_notifica',
+                params: {'p_notifica': n['id'], 'p_portami': true},
+              );
+              await launchUrl(
+                Uri.parse(
+                  'https://www.google.com/maps/dir/?api=1&destination=${s['lat']},${s['lng']}',
+                ),
+                mode: LaunchMode.externalApplication,
+              );
+            },
+            child: const Text('Portami al negozio'),
+          ),
+        ],
+      ),
+    );
+    _carica();
+  }
+
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+    onRefresh: _carica,
+    child: _lista.isEmpty
+        ? ListView(
+            children: const [
+              Padding(
+                padding: EdgeInsets.all(32),
+                child: Text(
+                  'Ancora nessuna promozione. Tieni l\'app attiva vicino ai negozi!',
+                ),
+              ),
+            ],
+          )
+        : ListView(
+            children: [
+              for (final n in _lista)
+                ListTile(
+                  leading: Icon(
+                    n['stato'] == 'nuova'
+                        ? Icons.mark_email_unread
+                        : Icons.drafts,
+                  ),
+                  title: Text(n['promozioni']['titolo']),
+                  subtitle: Text(n['promozioni']['negozi']['nome']),
+                  trailing: n['acquisto_il'] != null
+                      ? const Text('+10 punti')
+                      : null,
+                  enabled: n['promozioni']['annullata'] != true,
+                  onTap: () => _apri(n),
+                ),
+            ],
+          ),
+  );
+}
+
+// ----------------------------------------------------------------- Punti
+class _Punti extends StatelessWidget {
+  const _Punti();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: Future.wait([
+      db.from('saldo_punti').select('punti').maybeSingle(),
+      db.from('premi').select('nome, punti').order('punti'),
+    ]),
+    builder: (context, snap) {
+      if (!snap.hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      final saldo = (snap.data![0] as Map?)?['punti'] ?? 0;
+      final premi = snap.data![1] as List;
+      return ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          Text(
+            '$saldo punti',
+            style: const TextStyle(fontSize: 40, fontWeight: FontWeight.bold),
+          ),
+          const Text(
+            '1 punto quando apri una notifica (max 5 al giorno), 10 quando compri con il QR.',
+          ),
+          const SizedBox(height: 24),
+          for (final p in premi)
+            ListTile(
+              title: Text(p['nome']),
+              trailing: Text('${p['punti']} punti'),
+              leading: Icon(
+                saldo >= p['punti'] ? Icons.card_giftcard : Icons.lock_outline,
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+// ----------------------------------------------------------------- Preferenze
+class _Preferenze extends StatefulWidget {
+  const _Preferenze();
+
+  @override
+  State<_Preferenze> createState() => _PreferenzeState();
+}
+
+class _PreferenzeState extends State<_Preferenze> {
+  Map<String, dynamic>? _pref;
+  List<Map<String, dynamic>> _categorie = [];
+  Set<int> _scelte = {};
+
+  String get _io => db.auth.currentUser!.id;
+
+  @override
+  void initState() {
+    super.initState();
+    _carica();
+  }
+
+  Future<void> _carica() async {
+    final pref = await db
+        .from('preferenze_utente')
+        .select('tutte_categorie, notifiche, dalle, alle')
+        .eq('utente_id', _io)
+        .maybeSingle();
+    final cat = await db.from('categorie').select().order('nome');
+    final mie = await db
+        .from('categorie_utente')
+        .select('categoria_id')
+        .eq('utente_id', _io);
+    if (mounted) {
+      setState(() {
+        // Se manca la riga (account cambiato a mano) mostriamo i valori di partenza.
+        _pref =
+            pref ??
+            {
+              'tutte_categorie': true,
+              'notifiche': true,
+              'dalle': '00:00:00',
+              'alle': '23:59:00',
+            };
+        _categorie = List<Map<String, dynamic>>.from(cat);
+        _scelte = {for (final m in mie) m['categoria_id'] as int};
+      });
+    }
+  }
+
+  Future<void> _salva(Map<String, dynamic> cambi) async {
+    setState(() => _pref!.addAll(cambi));
+    try {
+      await db.from('preferenze_utente').update(cambi).eq('utente_id', _io);
+    } catch (e) {
+      if (mounted) avviso(context, e);
+    }
+  }
+
+  Future<void> _categoria(int id, bool si) async {
+    setState(() => si ? _scelte.add(id) : _scelte.remove(id));
+    try {
+      if (si) {
+        await db.from('categorie_utente').insert({
+          'utente_id': _io,
+          'categoria_id': id,
+        });
+      } else {
+        await db
+            .from('categorie_utente')
+            .delete()
+            .eq('utente_id', _io)
+            .eq('categoria_id', id);
+      }
+    } catch (e) {
+      if (mounted) avviso(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _pref;
+    if (p == null) return const Center(child: CircularProgressIndicator());
+    final tutte = p['tutte_categorie'] == true;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        GalleriaFoto(
+          tabella: 'foto_profili',
+          colonna: 'profilo_id',
+          id: _io,
+          titolo: 'Le tue foto profilo',
+        ),
+        const SizedBox(height: 16),
+        SwitchListTile(
+          title: const Text('Ricevi notifiche'),
+          value: p['notifiche'] == true,
+          onChanged: (v) => _salva({'notifiche': v}),
+        ),
+        ListTile(
+          title: const Text('Orario'),
+          subtitle: Text(
+            'dalle ${p['dalle'].toString().substring(0, 5)} alle ${p['alle'].toString().substring(0, 5)}',
+          ),
+        ),
+        SwitchListTile(
+          title: const Text('Qualsiasi categoria'),
+          value: tutte,
+          onChanged: (v) => _salva({'tutte_categorie': v}),
+        ),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final c in _categorie)
+              FilterChip(
+                label: Text(c['nome']),
+                selected: tutte || _scelte.contains(c['id']),
+                onSelected: tutte ? null : (v) => _categoria(c['id'] as int, v),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}

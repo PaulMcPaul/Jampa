@@ -1,0 +1,18 @@
+# File compilati e pacchetti (si rigenerano con flutter build)
+download/
+*.apk
+*.aab
+*.zip
+build/
+.dart_tool/
+
+# Sistema / editor
+.DS_Store
+.idea/
+*.iml
+
+# Chiavi e segreti: non caricarli mai
+.env
+*.keystore
+*.jks
+key.properties
