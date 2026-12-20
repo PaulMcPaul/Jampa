@@ -4,6 +4,7 @@
 - `supabase/03_controllo.sql`: controlla che sia tutto a posto (ogni riga: trovate = attese).
 - `supabase/02_nomina_admin.sql`: per diventare amministratore.
 - `supabase/04_cambia_ruolo.sql`: cambia il ruolo di un account creato dal pannello di Supabase.
+- `supabase/05_push.sql` e `supabase/functions/invia-push/`: notifiche push. Passi da fare in `NOTIFICHE_PUSH.md`.
 - APK e versione web non sono nel repository: si compilano da `app/` (vedi `app/README.md`).
 - `app/`: l'app Flutter (Android + browser). Istruzioni in `app/README.md`.
 

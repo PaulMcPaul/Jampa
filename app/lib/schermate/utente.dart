@@ -3,9 +3,10 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
+import '../posizione.dart';
+import '../push.dart';
 import 'accesso.dart';
 import 'foto.dart';
-import 'negoziante.dart' show posizioneAttuale;
 
 class UtentePage extends StatefulWidget {
   const UtentePage({super.key});
@@ -18,18 +19,20 @@ class _UtentePageState extends State<UtentePage> {
   @override
   void initState() {
     super.initState();
-    _inviaPosizione();
+    _attiva();
   }
 
-  /// Dice al database dove si trova l'utente, così riceve le promozioni vicine.
-  /// TODO: aggiornarla anche in background e ricavare comune/provincia.
-  Future<void> _inviaPosizione() async {
+  /// Posizione (anche in secondo piano) e notifiche push, se l'utente le vuole.
+  Future<void> _attiva() async {
     try {
-      final p = await posizioneAttuale();
-      await db.rpc(
-        'aggiorna_posizione',
-        params: {'p_lat': p.latitude, 'p_lng': p.longitude},
-      );
+      final pref = await db
+          .from('preferenze_utente')
+          .select('notifiche')
+          .eq('utente_id', db.auth.currentUser!.id)
+          .maybeSingle();
+      if (pref != null && pref['notifiche'] == false) return;
+      await Push.registra();
+      await Posizione.avvia();
     } catch (e) {
       if (mounted) avviso(context, e);
     }
@@ -72,6 +75,13 @@ class _RicevuteState extends State<_Ricevute> {
   void initState() {
     super.initState();
     _carica();
+    Push.arrivate.addListener(_carica);
+  }
+
+  @override
+  void dispose() {
+    Push.arrivate.removeListener(_carica);
+    super.dispose();
   }
 
   Future<void> _carica() async {
@@ -314,8 +324,24 @@ class _PreferenzeState extends State<_Preferenze> {
         const SizedBox(height: 16),
         SwitchListTile(
           title: const Text('Ricevi notifiche'),
+          subtitle: const Text(
+            'Jampa usa la posizione anche con l\'app in secondo piano, '
+            'per avvisarti delle promozioni vicine.',
+          ),
           value: p['notifiche'] == true,
-          onChanged: (v) => _salva({'notifiche': v}),
+          onChanged: (v) async {
+            await _salva({'notifiche': v});
+            try {
+              if (v) {
+                await Push.registra();
+                await Posizione.avvia();
+              } else {
+                await Posizione.ferma();
+              }
+            } catch (e) {
+              if (context.mounted) avviso(context, e);
+            }
+          },
         ),
         ListTile(
           title: const Text('Orario'),

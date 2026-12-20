@@ -216,6 +216,8 @@ create table if not exists public.promozioni (
   creata_il timestamptz not null default now()
 );
 create index if not exists promozioni_negozio_id_creata_il_idx on public.promozioni (negozio_id, creata_il desc);
+-- Quando sono partite le notifiche push (le manda la funzione invia-push, una volta sola)
+alter table public.promozioni add column if not exists push_inviata_il timestamptz;
 
 create table if not exists public.notifiche (
   id uuid primary key default gen_random_uuid(),

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../main.dart';
+import '../posizione.dart';
+import '../push.dart';
 import 'admin.dart';
 import 'negoziante.dart';
 import 'utente.dart';
@@ -73,6 +75,8 @@ class _AccessoPageState extends State<AccessoPage> {
     if (!mounted) return;
     if (profilo['sospeso'] == true) {
       avviso(context, 'Account sospeso. Scrivi all\'assistenza Jampa.');
+      await Posizione.ferma();
+      await Push.cancella();
       await db.auth.signOut();
       return;
     }
@@ -141,6 +145,8 @@ class EsciButton extends StatelessWidget {
     tooltip: 'Esci',
     icon: const Icon(Icons.logout),
     onPressed: () async {
+      await Posizione.ferma();
+      await Push.cancella();
       await db.auth.signOut();
       if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
     },

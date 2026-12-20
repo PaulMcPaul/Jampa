@@ -15,8 +15,9 @@ Una sola app per Android e browser, collegata a Supabase.
 - `lib/schermate/utente.dart`: promozioni ricevute con QR, "Portami al negozio" su Google Maps, punti e premi, preferenze.
 - `lib/schermate/admin.dart`: elenco negozi, regalo crediti, sospensione.
 
+- `lib/push.dart`: notifiche push con Firebase (serve `android/app/google-services.json`, vedi `NOTIFICHE_PUSH.md`).
+- `lib/posizione.dart`: posizione anche in secondo piano, con comune, provincia e regione.
+
 ## Ancora da fare
-- Notifiche push sul telefono (Firebase) anche ad app chiusa.
-- Posizione aggiornata in background e comune/provincia ricavati dalla posizione.
 - Pagamento vero dei pacchetti crediti (per ora li accredita l'amministratore).
 - Mappa Google dei negozi vicini, profilo negozio con galleria foto, modifica prodotti.

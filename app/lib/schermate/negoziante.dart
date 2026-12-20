@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../main.dart';
+import '../push.dart';
 import 'accesso.dart';
 import 'foto.dart';
 
@@ -465,7 +466,7 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
     );
     if (ok != true) return;
     try {
-      await db.rpc(
+      final id = await db.rpc(
         'invia_promozione',
         params: {
           ..._target,
@@ -476,7 +477,14 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
           'p_categoria': null,
         },
       );
-      if (mounted) avviso(context, 'Promozione inviata a $_raggiunti persone');
+      final push = await Push.inviaPromozione(id as String);
+      if (mounted) {
+        avviso(
+          context,
+          'Promozione inviata a $_raggiunti persone'
+          '${push != null && push > 0 ? ' ($push notifiche sul telefono)' : ''}',
+        );
+      }
       _titolo.clear();
       _testo.clear();
       widget.onInviata();
