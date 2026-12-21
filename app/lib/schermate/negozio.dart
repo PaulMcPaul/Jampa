@@ -1,9 +1,11 @@
 import 'package:geolocator/geolocator.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
 import 'foto.dart';
+import 'mappa.dart';
 
 /// Posizione del telefono adesso (chiede il permesso se serve).
 Future<Position> posizioneAttuale() async {
@@ -283,7 +285,7 @@ class _SchedaProdotto extends StatelessWidget {
 }
 
 // ----------------------------------------------------------------- Negozi vicini
-/// Elenco dei negozi entro la distanza scelta, dal più vicino.
+/// Negozi entro la distanza scelta, in elenco (dal più vicino) o sulla mappa.
 /// Funziona anche con le notifiche spente: la posizione si legge solo ora.
 class NegoziVicini extends StatefulWidget {
   const NegoziVicini({super.key});
@@ -295,6 +297,7 @@ class NegoziVicini extends StatefulWidget {
 class _NegoziViciniState extends State<NegoziVicini> {
   static const _distanze = [0.5, 1.0, 2.0, 5.0, 10.0, 20.0];
   double _km = 2;
+  bool _mappa = false;
   int? _categoria;
   List<Map<String, dynamic>> _categorie = [];
   List<Map<String, dynamic>>? _negozi;
@@ -337,6 +340,14 @@ class _NegoziViciniState extends State<NegoziVicini> {
       }
     }
   }
+
+  String get _nessuno =>
+      'Nessun negozio Jampa entro ${distanzaTesto(_km * 1000)}. '
+      'Prova ad allargare la distanza.';
+
+  void _apri(String negozioId) => Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => NegozioPage(negozioId: negozioId)));
 
   @override
   Widget build(BuildContext context) => Column(
@@ -386,65 +397,109 @@ class _NegoziViciniState extends State<NegoziVicini> {
           ],
         ),
       ),
-      Expanded(
-        child: RefreshIndicator(
-          onRefresh: () => _cerca(nuovaPosizione: true),
-          child: _negozi == null
-              ? ListView(
-                  children: const [
-                    Padding(
-                      padding: EdgeInsets.all(32),
-                      child: Center(child: CircularProgressIndicator()),
+      if (mappaDisponibile)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(
+                      value: false,
+                      icon: Icon(Icons.list),
+                      label: Text('Elenco'),
+                    ),
+                    ButtonSegment(
+                      value: true,
+                      icon: Icon(Icons.map),
+                      label: Text('Mappa'),
                     ),
                   ],
-                )
-              : _negozi!.isEmpty
-              ? ListView(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Text(
-                        _errore ??
-                            'Nessun negozio Jampa entro ${distanzaTesto(_km * 1000)}. '
-                                'Prova ad allargare la distanza.',
-                      ),
-                    ),
-                  ],
-                )
-              : ListView(
-                  children: [
-                    for (final n in _negozi!)
-                      ListTile(
-                        leading: ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: fotoOVuoto(
-                            n['foto'],
-                            larghezza: 56,
-                            altezza: 56,
-                          ),
-                        ),
-                        title: Text(n['nome']),
-                        subtitle: Text(
-                          [
-                            n['categoria'],
-                            [
-                              n['indirizzo'],
-                              n['comune'],
-                            ].where((x) => x != null && x != '').join(', '),
-                          ].where((x) => x != null && x != '').join('\n'),
-                        ),
-                        isThreeLine: true,
-                        trailing: Text(distanzaTesto(n['distanza_m'] as num)),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => NegozioPage(negozioId: n['id']),
-                          ),
-                        ),
-                      ),
-                  ],
+                  selected: {_mappa},
+                  onSelectionChanged: (s) => setState(() => _mappa = s.first),
                 ),
+              ),
+              IconButton(
+                tooltip: 'Aggiorna la mia posizione',
+                icon: const Icon(Icons.refresh),
+                onPressed: () => _cerca(nuovaPosizione: true),
+              ),
+            ],
+          ),
         ),
-      ),
+      // Senza posizione (es. permesso negato) resta l'elenco, che dice perché.
+      if (_mappa && _pos != null) ...[
+        if (_errore != null || (_negozi?.isEmpty ?? false))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(_errore ?? _nessuno),
+          ),
+        Expanded(
+          child: MappaNegozi(
+            centro: LatLng(_pos!.latitude, _pos!.longitude),
+            raggioM: _km * 1000,
+            negozi: _negozi ?? const [],
+            descrizione: (n) => [
+              if (n['categoria'] != null) n['categoria'],
+              distanzaTesto(n['distanza_m'] as num),
+              'tocca per aprire',
+            ].join(' · '),
+            onApri: _apri,
+          ),
+        ),
+      ] else
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => _cerca(nuovaPosizione: true),
+            child: _negozi == null
+                ? ListView(
+                    children: const [
+                      Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
+                    ],
+                  )
+                : _negozi!.isEmpty
+                ? ListView(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Text(_errore ?? _nessuno),
+                      ),
+                    ],
+                  )
+                : ListView(
+                    children: [
+                      for (final n in _negozi!)
+                        ListTile(
+                          leading: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: fotoOVuoto(
+                              n['foto'],
+                              larghezza: 56,
+                              altezza: 56,
+                            ),
+                          ),
+                          title: Text(n['nome']),
+                          subtitle: Text(
+                            [
+                              n['categoria'],
+                              [
+                                n['indirizzo'],
+                                n['comune'],
+                              ].where((x) => x != null && x != '').join(', '),
+                            ].where((x) => x != null && x != '').join('\n'),
+                          ),
+                          isThreeLine: true,
+                          trailing: Text(distanzaTesto(n['distanza_m'] as num)),
+                          onTap: () => _apri(n['id'] as String),
+                        ),
+                    ],
+                  ),
+          ),
+        ),
     ],
   );
 }

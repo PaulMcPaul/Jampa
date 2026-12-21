@@ -15,9 +15,14 @@ Una sola app per Android e browser, collegata a Supabase.
 - `lib/schermate/utente.dart`: promozioni ricevute con QR, "Portami al negozio" su Google Maps, punti e premi, preferenze.
 - `lib/schermate/admin.dart`: elenco negozi, regalo crediti, sospensione.
 
+- `lib/schermate/mappa.dart`: mappa dei negozi vicini e spostamento del segnaposto del negozio (solo Android).
 - `lib/push.dart`: notifiche push con Firebase (serve `android/app/google-services.json`, vedi `NOTIFICHE_PUSH.md`).
 - `lib/posizione.dart`: posizione anche in secondo piano, con comune, provincia e regione.
 
 ## Ancora da fare
 - Pagamento vero dei pacchetti crediti (per ora li accredita l'amministratore).
-- Mappa Google dei negozi vicini, profilo negozio con galleria foto, modifica prodotti.
+
+## Mappa Google e firma (solo Android)
+`android/key.properties` (mai nel repository) contiene `MAPS_API_KEY=...` e i dati della firma
+(`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). La chiave è di tipo "Maps SDK for Android",
+limitata al pacchetto `it.jampa.jampa` e all'impronta SHA-1 della firma.

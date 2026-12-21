@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -11,6 +12,7 @@ import '../posizione.dart';
 import '../push.dart';
 import 'accesso.dart';
 import 'foto.dart';
+import 'mappa.dart';
 import 'negozio.dart';
 
 /// Colonne pubbliche del negozio (il saldo crediti si legge a parte).
@@ -269,6 +271,7 @@ class _DatiNegozioState extends State<DatiNegozio> {
 
   Future<void> _nuovaPosizione(double lat, double lng) async {
     final luogo = await luogoDaCoordinate(lat, lng);
+    if (!mounted) return;
     setState(() {
       _lat = lat;
       _lng = lng;
@@ -304,6 +307,20 @@ class _DatiNegozioState extends State<DatiNegozio> {
       }
     }
     if (mounted) setState(() => _occupato = false);
+  }
+
+  Future<void> _daMappa() async {
+    final p = await Navigator.of(context).push<LatLng>(
+      MaterialPageRoute(
+        builder: (_) => SpostaSegnaposto(partenza: LatLng(_lat, _lng)),
+      ),
+    );
+    if (p == null || !mounted) return;
+    setState(() => _occupato = true);
+    await _nuovaPosizione(p.latitude, p.longitude);
+    if (!mounted) return;
+    setState(() => _occupato = false);
+    avviso(context, 'Posizione spostata: ora premi Salva');
   }
 
   Future<void> _daTelefono() async {
@@ -404,9 +421,22 @@ class _DatiNegozioState extends State<DatiNegozio> {
         '${_lat.toStringAsFixed(5)}, ${_lng.toStringAsFixed(5)}',
         style: const TextStyle(color: Colors.black54),
       ),
+      if (mappaDisponibile) ...[
+        const SizedBox(height: 8),
+        AnteprimaPosizione(
+          posizione: LatLng(_lat, _lng),
+          onTocca: _occupato ? null : _daMappa,
+        ),
+      ],
       Wrap(
         spacing: 8,
         children: [
+          if (mappaDisponibile)
+            TextButton.icon(
+              onPressed: _occupato ? null : _daMappa,
+              icon: const Icon(Icons.edit_location_alt),
+              label: const Text('Sposta il segnaposto'),
+            ),
           TextButton.icon(
             onPressed: () => launchUrl(
               Uri.parse(

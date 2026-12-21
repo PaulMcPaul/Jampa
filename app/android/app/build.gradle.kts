@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -10,6 +12,15 @@ plugins {
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
+
+// Firma dell'app e chiave Google Maps: stanno in android/key.properties, fuori
+// dal repository. Senza il file l'app si costruisce lo stesso, con la firma di
+// prova e la mappa vuota.
+val segreti = Properties().apply {
+    val f = rootProject.file("key.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val firmaPresente = segreti.getProperty("storeFile") != null
 
 android {
     namespace = "it.jampa.jampa"
@@ -34,13 +45,24 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["mapsApiKey"] =
+            segreti.getProperty("MAPS_API_KEY") ?: "CHIAVE_MANCANTE"
+    }
+
+    signingConfigs {
+        if (firmaPresente) {
+            create("jampa") {
+                storeFile = rootProject.file(segreti.getProperty("storeFile"))
+                storePassword = segreti.getProperty("storePassword")
+                keyAlias = segreti.getProperty("keyAlias")
+                keyPassword = segreti.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (firmaPresente) "jampa" else "debug")
         }
     }
 }

@@ -38,6 +38,10 @@
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <!-- Chiave Google Maps: arriva da android/key.properties (fuori dal repository) -->
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="${mapsApiKey}" />
         <!-- Aspetto delle notifiche push -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
