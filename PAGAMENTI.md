@@ -28,6 +28,10 @@ In Supabase: **Edge Functions** > **Deploy a new function** > **Via Editor**. Da
 | `crea-pagamento` | `supabase/functions/crea-pagamento/index.ts` | lascia com'è (come per `invia-push`) |
 | `stripe-webhook` | `supabase/functions/stripe-webhook/index.ts` | **SPENTO** |
 
+**Il nome va scritto prima di premere Deploy.** Supabase propone un nome a caso e l'indirizzo della
+funzione resta quello anche se la rinomini dopo. Nell'elenco delle funzioni controlla che gli indirizzi
+finiscano con `/crea-pagamento` e `/stripe-webhook`; se no, creane una nuova col nome giusto.
+
 Per spegnerlo: apri la funzione `stripe-webhook`, vai nelle sue impostazioni
 (**Settings** o **Details**), disattiva **Verify JWT** e salva. Se resta acceso, le conferme
 di Stripe vengono rifiutate e i crediti non arrivano.
