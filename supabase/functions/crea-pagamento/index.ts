@@ -75,10 +75,16 @@ Deno.serve(async (req) => {
     return risposta({ errore: 'Richiesta non valida' }, 400)
   }
 
-  const { data: negozio } = await admin
+  const { data: negozio, error: erroreNegozio } = await admin
     .from('negozi').select('id, nome, sospeso, proprietario_id').eq('id', corpo.negozio).maybeSingle()
-  if (!negozio || negozio.proprietario_id !== chi.user.id) {
-    return risposta({ errore: 'Negozio non tuo' }, 403)
+  if (erroreNegozio) {
+    console.error('Negozio non letto', erroreNegozio)
+    return risposta({ errore: `Negozio non letto (${erroreNegozio.code})` }, 500)
+  }
+  if (!negozio) return risposta({ errore: 'Negozio non trovato' }, 404)
+  if (negozio.proprietario_id !== chi.user.id) {
+    // Succede se in un'altra scheda del browser si entra con un altro account.
+    return risposta({ errore: 'Sei entrato con un altro account: esci e rientra come negoziante' }, 403)
   }
   if (negozio.sospeso) return risposta({ errore: 'Negozio sospeso: scrivi all\'assistenza Jampa' }, 403)
 
