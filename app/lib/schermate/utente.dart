@@ -7,6 +7,7 @@ import '../posizione.dart';
 import '../push.dart';
 import 'accesso.dart';
 import 'foto.dart';
+import 'negozio.dart';
 
 class UtentePage extends StatefulWidget {
   const UtentePage({super.key});
@@ -40,7 +41,7 @@ class _UtentePageState extends State<UtentePage> {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-    length: 3,
+    length: 4,
     child: Scaffold(
       appBar: AppBar(
         title: const Text('Jampa'),
@@ -50,12 +51,15 @@ class _UtentePageState extends State<UtentePage> {
           unselectedLabelColor: Colors.white70,
           tabs: [
             Tab(text: 'Promozioni'),
+            Tab(text: 'Negozi'),
             Tab(text: 'Punti'),
             Tab(text: 'Profilo'),
           ],
         ),
       ),
-      body: const TabBarView(children: [_Ricevute(), _Punti(), _Preferenze()]),
+      body: const TabBarView(
+        children: [_Ricevute(), NegoziVicini(), _Punti(), _Preferenze()],
+      ),
     ),
   );
 }
@@ -89,7 +93,8 @@ class _RicevuteState extends State<_Ricevute> {
         .from('notifiche')
         .select(
           'id, stato, codice_qr, acquisto_il, creata_il, '
-          'promozioni(titolo, testo, sconto, annullata, negozi(nome, telefono, lat, lng))',
+          'promozioni(titolo, testo, sconto, foto, annullata, '
+          'negozi(id, nome, telefono, lat, lng))',
         )
         .eq('utente_id', db.auth.currentUser!.id)
         .order('creata_il', ascending: false);
@@ -105,30 +110,59 @@ class _RicevuteState extends State<_Ricevute> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(p['titolo']),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '${s['nome']}${p['sconto'] != null ? ' · -${p['sconto']}%' : ''}',
-            ),
-            if (p['testo'] != null) Text(p['testo']),
-            const SizedBox(height: 16),
-            const Text('Mostra questo QR in cassa: guadagni 10 punti.'),
-            SizedBox(
-              width: 220,
-              height: 220,
-              child: QrImageView(data: 'JAMPA:${n['codice_qr']}'),
-            ),
-            Text(
-              n['codice_qr'],
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (p['foto'] != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.network(
+                      urlFoto(p['foto']),
+                      height: 180,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
+              Text(
+                '${s['nome']}${p['sconto'] != null ? ' · -${p['sconto']}%' : ''}',
+              ),
+              if (p['testo'] != null) Text(p['testo']),
+              const SizedBox(height: 16),
+              const Text('Mostra questo QR in cassa: guadagni 10 punti.'),
+              SizedBox(
+                width: 220,
+                height: 220,
+                child: QrImageView(data: 'JAMPA:${n['codice_qr']}'),
+              ),
+              Text(
+                n['codice_qr'],
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => NegozioPage(negozioId: s['id']),
+                ),
+              );
+            },
+            child: const Text('Vedi negozio'),
+          ),
           if (s['telefono'] != null && s['telefono'] != '')
             TextButton(
-              onPressed: () => launchUrl(Uri.parse('tel:${s['telefono']}')),
+              onPressed: () => chiama(s['telefono']),
               child: const Text('Chiama'),
             ),
           FilledButton(
@@ -170,12 +204,28 @@ class _RicevuteState extends State<_Ricevute> {
             children: [
               for (final n in _lista)
                 ListTile(
-                  leading: Icon(
-                    n['stato'] == 'nuova'
-                        ? Icons.mark_email_unread
-                        : Icons.drafts,
+                  leading: n['promozioni']['foto'] != null
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: fotoOVuoto(
+                            n['promozioni']['foto'],
+                            larghezza: 48,
+                            altezza: 48,
+                          ),
+                        )
+                      : Icon(
+                          n['stato'] == 'nuova'
+                              ? Icons.mark_email_unread
+                              : Icons.drafts,
+                        ),
+                  title: Text(
+                    n['promozioni']['titolo'],
+                    style: TextStyle(
+                      fontWeight: n['stato'] == 'nuova'
+                          ? FontWeight.bold
+                          : FontWeight.normal,
+                    ),
                   ),
-                  title: Text(n['promozioni']['titolo']),
                   subtitle: Text(n['promozioni']['negozi']['nome']),
                   trailing: n['acquisto_il'] != null
                       ? const Text('+10 punti')

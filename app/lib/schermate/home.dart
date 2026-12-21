@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../main.dart';
 import 'accesso.dart';
+import 'negozio.dart';
 
 /// Homepage: titolo, carosello (sponsorizzati + ultimi prodotti), due tasti
 /// e il link piccolo per l'amministratore in basso a sinistra.
@@ -36,7 +37,13 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _carica() async {
     try {
-      final r = await db.rpc('carosello_home');
+      // Se il permesso di posizione c'è già, prima i negozi vicini.
+      final pos = await posizioneSeConcessa();
+      final r = await db.rpc(
+        'carosello_home',
+        params: {'p_lat': pos?.latitude, 'p_lng': pos?.longitude},
+      );
+      if (!mounted) return;
       setState(() => _carosello = List<Map<String, dynamic>>.from(r as List));
     } catch (e) {
       if (mounted) avviso(context, e);
@@ -61,42 +68,65 @@ class _HomePageState extends State<HomePage> {
       body: SafeArea(
         child: Column(
           children: [
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                'Le promozioni dei negozi vicino a te',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'I negozi vicino a te',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      height: 250,
+                      child: _carosello.isEmpty
+                          ? const Center(
+                              child: Text('Presto qui i prodotti dei negozi'),
+                            )
+                          : PageView.builder(
+                              controller: _pagine,
+                              itemCount: _carosello.length,
+                              itemBuilder: (_, i) => _Scheda(_carosello[i]),
+                            ),
+                    ),
+                    const SizedBox(height: 24),
+                    Wrap(
+                      spacing: 16,
+                      runSpacing: 12,
+                      children: [
+                        FilledButton(
+                          onPressed: () => _apri('negoziante'),
+                          child: const Text('Negoziante'),
+                        ),
+                        FilledButton(
+                          onPressed: () => _apri('utente'),
+                          child: const Text('Utente'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => Scaffold(
+                            appBar: AppBar(title: const Text('Negozi vicini')),
+                            body: const NegoziVicini(),
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.near_me),
+                      label: const Text('Cerca negozi vicini'),
+                    ),
+                  ],
+                ),
               ),
             ),
-            SizedBox(
-              height: 140,
-              child: _carosello.isEmpty
-                  ? const Center(
-                      child: Text('Presto qui i prodotti dei negozi'),
-                    )
-                  : PageView.builder(
-                      controller: _pagine,
-                      itemCount: _carosello.length,
-                      itemBuilder: (_, i) => _Scheda(_carosello[i]),
-                    ),
-            ),
-            const SizedBox(height: 24),
-            Wrap(
-              spacing: 16,
-              runSpacing: 12,
-              children: [
-                FilledButton(
-                  onPressed: () => _apri('negoziante'),
-                  child: const Text('Negoziante'),
-                ),
-                FilledButton(
-                  onPressed: () => _apri('utente'),
-                  child: const Text('Utente'),
-                ),
-              ],
-            ),
-            const Spacer(),
             Align(
               alignment: Alignment.bottomLeft,
               child: TextButton(
@@ -121,23 +151,59 @@ class _Scheda extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     margin: const EdgeInsets.symmetric(horizontal: 24),
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (r['sponsorizzato'] == true)
-            const Text(
-              'Sponsorizzato',
-              style: TextStyle(fontSize: 12, color: Colors.orange),
-            ),
-          Text(
-            r['prodotto'] ?? r['negozio'] ?? '',
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => NegozioPage(
+            negozioId: r['negozio_id'],
+            prodottoId: r['prodotto_id'],
           ),
-          Text(r['negozio'] ?? ''),
-          if (r['prezzo'] != null) Text('€ ${r['prezzo']}'),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: fotoOVuoto(r['foto'])),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (r['sponsorizzato'] == true)
+                        const Text(
+                          'Sponsorizzato',
+                          style: TextStyle(fontSize: 12, color: Colors.orange),
+                        ),
+                      Text(
+                        r['prodotto'] ?? r['negozio'] ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        r['negozio'] ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                if (r['prezzo'] != null)
+                  Text(
+                    prezzoTesto(r['prezzo']),
+                    style: const TextStyle(fontSize: 18),
+                  ),
+                const Icon(Icons.chevron_right),
+              ],
+            ),
+          ),
         ],
       ),
     ),

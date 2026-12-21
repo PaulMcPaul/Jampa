@@ -1,12 +1,15 @@
-import 'package:geolocator/geolocator.dart';
-import 'package:image_picker/image_picker.dart' show XFile;
+import 'dart:typed_data';
+
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show FileObject;
 
 import '../main.dart';
 import '../push.dart';
 import 'accesso.dart';
 import 'foto.dart';
+import 'negozio.dart';
 
 /// Colonne pubbliche del negozio (il saldo crediti si legge a parte).
 const _colonneNegozio =
@@ -68,7 +71,7 @@ class _NegoziantePageState extends State<NegoziantePage> {
     }
     final id = _negozio!['id'] as String;
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           title: Text(_negozio!['nome']),
@@ -84,6 +87,7 @@ class _NegoziantePageState extends State<NegoziantePage> {
               Tab(text: 'Negozio'),
               Tab(text: 'Prodotti'),
               Tab(text: 'Promozione'),
+              Tab(text: 'Storico'),
               Tab(text: 'Cassa QR'),
             ],
           ),
@@ -97,6 +101,7 @@ class _NegoziantePageState extends State<NegoziantePage> {
               crediti: _crediti,
               onInviata: _carica,
             ),
+            _Storico(negozioId: id),
             _CassaQr(negozioId: id),
           ],
         ),
@@ -269,19 +274,30 @@ class _ProdottiState extends State<_Prodotti> {
     if (mounted) setState(() => _lista = List<Map<String, dynamic>>.from(r));
   }
 
-  Future<void> _nuovo() async {
-    final nome = TextEditingController();
-    final prezzo = TextEditingController();
-    final descr = TextEditingController();
-    final foto = <XFile>[];
-    final ok = await showDialog<bool>(
+  /// Nuovo prodotto (p == null) o modifica di uno esistente:
+  /// nome, prezzo, descrizione, foto da aggiungere o togliere, elimina.
+  Future<void> _scheda([Map<String, dynamic>? p]) async {
+    final nome = TextEditingController(text: p?['nome'] ?? '');
+    final prezzo = TextEditingController(
+      text: p?['prezzo'] == null ? '' : p!['prezzo'].toString(),
+    );
+    final descr = TextEditingController(text: p?['descrizione'] ?? '');
+    final nuove = <XFile>[];
+    final esistenti = p == null
+        ? <Map<String, dynamic>>[]
+        : (List<Map<String, dynamic>>.from(p['foto_prodotti'] as List)..sort(
+            (a, b) => (a['ordine'] as int).compareTo(b['ordine'] as int),
+          ));
+    final daTogliere = <Map<String, dynamic>>[];
+    final esito = await showDialog<String>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, aggiorna) => AlertDialog(
-          title: const Text('Nuovo prodotto'),
+          title: Text(p == null ? 'Nuovo prodotto' : 'Modifica prodotto'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 TextField(
                   controller: nome,
@@ -296,56 +312,154 @@ class _ProdottiState extends State<_Prodotti> {
                 ),
                 TextField(
                   controller: descr,
+                  maxLines: 3,
+                  minLines: 1,
                   decoration: const InputDecoration(labelText: 'Descrizione'),
                 ),
+                const SizedBox(height: 12),
+                if (esistenti.isNotEmpty)
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final f in esistenti)
+                        Stack(
+                          children: [
+                            fotoOVuoto(
+                              f['percorso'],
+                              larghezza: 72,
+                              altezza: 72,
+                            ),
+                            Positioned(
+                              right: -8,
+                              top: -8,
+                              child: IconButton(
+                                tooltip: 'Togli foto',
+                                icon: const Icon(
+                                  Icons.cancel,
+                                  color: Colors.red,
+                                ),
+                                onPressed: () => aggiorna(() {
+                                  esistenti.remove(f);
+                                  daTogliere.add(f);
+                                }),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
                 TextButton.icon(
                   icon: const Icon(Icons.photo_library),
                   label: Text(
-                    foto.isEmpty
+                    nuove.isEmpty
                         ? 'Aggiungi foto'
-                        : '${foto.length} foto scelte',
+                        : '${nuove.length} foto nuove scelte',
                   ),
                   onPressed: () async {
                     final scelte = await scegliFoto();
-                    aggiorna(() => foto.addAll(scelte));
+                    aggiorna(() => nuove.addAll(scelte));
                   },
                 ),
               ],
             ),
           ),
           actions: [
+            if (p != null)
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, 'elimina'),
+                style: TextButton.styleFrom(foregroundColor: Colors.red),
+                child: const Text('Elimina'),
+              ),
             TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
+              onPressed: () => Navigator.pop(ctx),
               child: const Text('Annulla'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
+              onPressed: () => Navigator.pop(ctx, 'salva'),
               child: const Text('Salva'),
             ),
           ],
         ),
       ),
     );
-    if (ok != true) return;
+    if (esito == null) return;
     try {
-      final p = await db
-          .from('prodotti')
-          .insert({
-            'negozio_id': widget.negozioId,
-            'nome': nome.text.trim(),
-            'prezzo': double.tryParse(prezzo.text.replaceAll(',', '.')),
-            'descrizione': descr.text.trim(),
-          })
-          .select('id')
-          .single();
-      for (var i = 0; i < foto.length; i++) {
-        final percorso = await caricaFoto(foto[i]);
+      if (esito == 'elimina') {
+        if (!mounted) return;
+        final sicuro = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            content: Text('Eliminare «${p!['nome']}» e le sue foto?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('No'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Elimina'),
+              ),
+            ],
+          ),
+        );
+        if (sicuro != true) return;
+        final percorsi = [
+          for (final f in p!['foto_prodotti'] as List) f['percorso'] as String,
+        ];
+        await db.from('prodotti').delete().eq('id', p['id']);
+        if (percorsi.isNotEmpty) {
+          await db.storage.from('foto').remove(percorsi);
+        }
+        if (mounted) avviso(context, 'Prodotto eliminato');
+        await _carica();
+        return;
+      }
+      if (nome.text.trim().isEmpty) throw 'Scrivi il nome del prodotto';
+      final dati = {
+        'nome': nome.text.trim(),
+        'prezzo': double.tryParse(prezzo.text.replaceAll(',', '.')),
+        'descrizione': descr.text.trim(),
+      };
+      final String id;
+      if (p == null) {
+        final r = await db
+            .from('prodotti')
+            .insert({'negozio_id': widget.negozioId, ...dati})
+            .select('id')
+            .single();
+        id = r['id'];
+      } else {
+        id = p['id'];
+        await db.from('prodotti').update(dati).eq('id', id);
+      }
+      for (final f in daTogliere) {
+        await db
+            .from('foto_prodotti')
+            .delete()
+            .eq('prodotto_id', id)
+            .eq('percorso', f['percorso']);
+        await db.storage.from('foto').remove([f['percorso']]);
+      }
+      var ordine = esistenti.isEmpty
+          ? 0
+          : esistenti
+                    .map((f) => f['ordine'] as int)
+                    .reduce((a, b) => a > b ? a : b) +
+                1;
+      for (final f in nuove) {
+        final percorso = await caricaFoto(f);
         await db.from('foto_prodotti').insert({
-          'prodotto_id': p['id'],
+          'prodotto_id': id,
           'percorso': percorso,
-          'ordine': i,
+          'ordine': ordine++,
         });
       }
+      if (mounted)
+        avviso(
+          context,
+          p == null ? 'Prodotto aggiunto' : 'Prodotto aggiornato',
+        );
       await _carica();
     } catch (e) {
       if (mounted) avviso(context, e);
@@ -355,35 +469,46 @@ class _ProdottiState extends State<_Prodotti> {
   @override
   Widget build(BuildContext context) => Scaffold(
     floatingActionButton: FloatingActionButton.extended(
-      onPressed: _nuovo,
+      onPressed: () => _scheda(),
       icon: const Icon(Icons.add),
       label: const Text('Prodotto'),
     ),
     body: _lista.isEmpty
         ? const Center(child: Text('Nessun prodotto. Aggiungi il primo!'))
         : ListView(
+            padding: const EdgeInsets.only(bottom: 88),
             children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Text(
+                  'Tocca un prodotto per modificarlo o eliminarlo.',
+                  style: TextStyle(color: Colors.black54),
+                ),
+              ),
               for (final p in _lista)
                 ListTile(
                   leading: _miniatura(p['foto_prodotti'] as List),
                   title: Text(p['nome']),
                   subtitle: Text(p['descrizione'] ?? ''),
-                  trailing: p['prezzo'] == null
-                      ? null
-                      : Text('€ ${p['prezzo']}'),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (p['prezzo'] != null) Text(prezzoTesto(p['prezzo'])),
+                      const Icon(Icons.edit, size: 18),
+                    ],
+                  ),
+                  onTap: () => _scheda(p),
                 ),
             ],
           ),
   );
 
-  Widget? _miniatura(List foto) {
-    if (foto.isEmpty) return null;
+  Widget _miniatura(List foto) {
+    if (foto.isEmpty) return fotoOVuoto(null, larghezza: 56, altezza: 56);
     foto.sort((a, b) => (a['ordine'] as int).compareTo(b['ordine'] as int));
-    return Image.network(
-      urlFoto(foto.first['percorso']),
-      width: 56,
-      height: 56,
-      fit: BoxFit.contain,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: fotoOVuoto(foto.first['percorso'], larghezza: 56, altezza: 56),
     );
   }
 }
@@ -407,6 +532,9 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
   final _titolo = TextEditingController();
   final _testo = TextEditingController();
   final _sconto = TextEditingController();
+  XFile? _foto;
+  Uint8List? _anteprimaFoto;
+  bool _invio = false;
   String _modo = 'raggio';
   double _km = 1;
   int? _raggiunti;
@@ -465,7 +593,10 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
       ),
     );
     if (ok != true) return;
+    setState(() => _invio = true);
+    String? percorso;
     try {
+      if (_foto != null) percorso = await caricaFoto(_foto!);
       final id = await db.rpc(
         'invia_promozione',
         params: {
@@ -475,6 +606,7 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
           'p_sconto': int.tryParse(_sconto.text),
           'p_prodotto': null,
           'p_categoria': null,
+          'p_foto': percorso,
         },
       );
       final push = await Push.inviaPromozione(id as String);
@@ -487,9 +619,20 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
       }
       _titolo.clear();
       _testo.clear();
+      _sconto.clear();
+      setState(() => _foto = null);
       widget.onInviata();
     } catch (e) {
+      // Promozione non partita: la foto appena caricata non serve più
+      if (percorso != null) {
+        await db.storage
+            .from('foto')
+            .remove([percorso])
+            .catchError((_) => <FileObject>[]);
+      }
       if (mounted) avviso(context, e);
+    } finally {
+      if (mounted) setState(() => _invio = false);
     }
   }
 
@@ -513,6 +656,47 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
         controller: _sconto,
         keyboardType: TextInputType.number,
         decoration: const InputDecoration(labelText: 'Sconto % (facoltativo)'),
+      ),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          if (_anteprimaFoto != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.memory(
+                  _anteprimaFoto!,
+                  width: 72,
+                  height: 72,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+          TextButton.icon(
+            icon: const Icon(Icons.add_a_photo),
+            label: Text(_foto == null ? 'Aggiungi una foto' : 'Cambia foto'),
+            onPressed: () async {
+              final f = await ImagePicker().pickImage(
+                source: ImageSource.gallery,
+                maxWidth: 1600,
+                imageQuality: 85,
+              );
+              if (f == null) return;
+              final byte = await f.readAsBytes();
+              setState(() {
+                _foto = f;
+                _anteprimaFoto = byte;
+              });
+            },
+          ),
+          if (_foto != null)
+            IconButton(
+              tooltip: 'Togli foto',
+              icon: const Icon(Icons.close),
+              onPressed: () => setState(() => _foto = null),
+            ),
+        ],
       ),
       const SizedBox(height: 16),
       SegmentedButton<String>(
@@ -544,11 +728,183 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
       ),
       const SizedBox(height: 16),
       FilledButton(
-        onPressed: (_raggiunti ?? 0) > 0 ? _invia : null,
-        child: const Text('Invia promozione'),
+        onPressed: (_raggiunti ?? 0) > 0 && !_invio ? _invia : null,
+        child: Text(_invio ? 'Invio in corso...' : 'Invia promozione'),
       ),
     ],
   );
+}
+
+// ----------------------------------------------------------------- Storico promozioni
+class _Storico extends StatefulWidget {
+  const _Storico({required this.negozioId});
+  final String negozioId;
+
+  @override
+  State<_Storico> createState() => _StoricoState();
+}
+
+class _StoricoState extends State<_Storico> {
+  List<Map<String, dynamic>>? _lista;
+
+  @override
+  void initState() {
+    super.initState();
+    _carica();
+  }
+
+  Future<void> _carica() async {
+    try {
+      final r = await db.rpc(
+        'storico_promozioni',
+        params: {'p_negozio': widget.negozioId},
+      );
+      if (mounted)
+        setState(() => _lista = List<Map<String, dynamic>>.from(r as List));
+    } catch (e) {
+      if (mounted) {
+        setState(() => _lista = []);
+        avviso(context, e);
+      }
+    }
+  }
+
+  Future<void> _annulla(Map<String, dynamic> p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: Text(
+          'Annullare «${p['titolo']}»? I clienti non potranno più usare il QR. '
+          'I crediti spesi non tornano indietro.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('No'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Annulla promozione'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await db.rpc('annulla_promozione', params: {'p_promozione': p['id']});
+      await _carica();
+    } catch (e) {
+      if (mounted) avviso(context, e);
+    }
+  }
+
+  String _data(String iso) {
+    final d = DateTime.parse(iso).toLocal();
+    String due(int n) => n.toString().padLeft(2, '0');
+    return '${due(d.day)}/${due(d.month)}/${d.year} ${due(d.hour)}:${due(d.minute)}';
+  }
+
+  String _dove(Map<String, dynamic> p) => switch (p['modo']) {
+    'raggio' => 'entro ${p['raggio_km']} km',
+    'comune' => 'nel comune',
+    'provincia' => 'in provincia',
+    _ => 'in regione',
+  };
+
+  Widget _numero(String valore, String etichetta) => Expanded(
+    child: Column(
+      children: [
+        Text(
+          valore,
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        ),
+        Text(etichetta, style: const TextStyle(fontSize: 12)),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final lista = _lista;
+    if (lista == null) return const Center(child: CircularProgressIndicator());
+    return RefreshIndicator(
+      onRefresh: _carica,
+      child: lista.isEmpty
+          ? ListView(
+              children: const [
+                Padding(
+                  padding: EdgeInsets.all(32),
+                  child: Text('Non hai ancora inviato promozioni.'),
+                ),
+              ],
+            )
+          : ListView(
+              padding: const EdgeInsets.all(12),
+              children: [
+                for (final p in lista)
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ListTile(
+                          leading: p['foto'] == null
+                              ? null
+                              : ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: fotoOVuoto(
+                                    p['foto'],
+                                    larghezza: 56,
+                                    altezza: 56,
+                                  ),
+                                ),
+                          title: Text(
+                            p['titolo'],
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              decoration: p['annullata'] == true
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                            ),
+                          ),
+                          subtitle: Text(
+                            '${_data(p['creata_il'])} · ${_dove(p)} · '
+                            '${p['costo']} crediti'
+                            '${p['annullata'] == true ? ' · ANNULLATA' : ''}'
+                            '${(p['testo'] ?? '') != '' ? '\n${p['testo']}' : ''}',
+                          ),
+                          isThreeLine: (p['testo'] ?? '') != '',
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                          child: Row(
+                            children: [
+                              _numero('${p['raggiunti']}', 'raggiunti'),
+                              _numero(
+                                '${p['aperte']}'
+                                    '${(p['raggiunti'] as int) > 0 ? ' (${((p['aperte'] as int) * 100 / (p['raggiunti'] as int)).round()}%)' : ''}',
+                                'aperte',
+                              ),
+                              _numero('${p['portami']}', 'portami'),
+                              _numero('${p['acquisti']}', 'acquisti QR'),
+                            ],
+                          ),
+                        ),
+                        if (p['annullata'] != true)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: () => _annulla(p),
+                              child: const Text('Annulla promozione'),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
 }
 
 // ----------------------------------------------------------------- Cassa QR
@@ -622,17 +978,4 @@ class _CassaQrState extends State<_CassaQr> {
       ),
     ],
   );
-}
-
-// ----------------------------------------------------------------- Utilità condivise
-Future<Position> posizioneAttuale() async {
-  var permesso = await Geolocator.checkPermission();
-  if (permesso == LocationPermission.denied) {
-    permesso = await Geolocator.requestPermission();
-  }
-  if (permesso == LocationPermission.denied ||
-      permesso == LocationPermission.deniedForever) {
-    throw 'Serve il permesso di posizione';
-  }
-  return Geolocator.getCurrentPosition();
 }

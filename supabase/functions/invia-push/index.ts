@@ -99,6 +99,7 @@ async function mandaPush(
   titolo: string,
   testo: string,
   dati: Record<string, string>,
+  immagine?: string,
 ): Promise<'ok' | 'token_scaduto' | 'errore'> {
   const r = await fetch(
     `https://fcm.googleapis.com/v1/projects/${acc.project_id}/messages:send`,
@@ -111,7 +112,7 @@ async function mandaPush(
       body: JSON.stringify({
         message: {
           token,
-          notification: { title: titolo, body: testo },
+          notification: { title: titolo, body: testo, ...(immagine ? { image: immagine } : {}) },
           data: dati,
           android: {
             priority: 'HIGH',
@@ -160,7 +161,7 @@ Deno.serve(async (req) => {
   // La promozione è di chi chiama?
   const { data: promo } = await admin
     .from('promozioni')
-    .select('id, titolo, testo, sconto, annullata, push_inviata_il, negozi(nome, proprietario_id)')
+    .select('id, titolo, testo, sconto, foto, annullata, push_inviata_il, negozi(nome, proprietario_id)')
     .eq('id', promozioneId)
     .maybeSingle()
   if (!promo) return risposta({ errore: 'Promozione non trovata' }, 404)
@@ -202,6 +203,10 @@ Deno.serve(async (req) => {
   const titolo = `${negozio?.nome ?? 'Jampa'}: ${promo.titolo}`
   const testo = [promo.sconto ? `-${promo.sconto}%` : null, promo.testo]
     .filter(Boolean).join(' · ') || 'Nuova promozione vicino a te'
+  // Foto della promozione (se c'è): compare grande nella notifica
+  const immagine = promo.foto
+    ? admin.storage.from('foto').getPublicUrl(promo.foto as string).data.publicUrl
+    : undefined
 
   let inviate = 0, fallite = 0
   const scaduti: string[] = []
@@ -210,7 +215,7 @@ Deno.serve(async (req) => {
       mandaPush(acc, t.token_push, titolo, testo, {
         promozione_id: promo.id,
         notifica_id: perUtente.get(t.utente_id) ?? '',
-      }).catch((e) => {
+      }, immagine).catch((e) => {
         console.error(e)
         return 'errore' as const
       })
