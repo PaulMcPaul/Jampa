@@ -21,7 +21,9 @@ class _AccessoPageState extends State<AccessoPage> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _nome = TextEditingController();
+  final _ripeti = TextEditingController();
   bool _registrazione = false;
+  bool _vedi = false;
   bool _attendi = false;
 
   @override
@@ -32,7 +34,27 @@ class _AccessoPageState extends State<AccessoPage> {
     }
   }
 
+  /// Controlli prima di creare l'account: nome, email, password uguali.
+  String? _controlla() {
+    if (_nome.text.trim().isEmpty) return 'Scrivi nome e cognome';
+    if (!_email.text.trim().contains('@')) return 'Email non valida';
+    if (_password.text.length < 6) {
+      return 'La password deve avere almeno 6 caratteri';
+    }
+    if (_password.text != _ripeti.text) {
+      return 'Le due password non sono uguali: riscrivile';
+    }
+    return null;
+  }
+
   Future<void> _invia() async {
+    if (_registrazione) {
+      final errore = _controlla();
+      if (errore != null) {
+        avviso(context, errore);
+        return;
+      }
+    }
     setState(() => _attendi = true);
     try {
       if (_registrazione) {
@@ -113,9 +135,31 @@ class _AccessoPageState extends State<AccessoPage> {
           ),
           TextField(
             controller: _password,
-            obscureText: true,
-            decoration: const InputDecoration(labelText: 'Password'),
+            obscureText: !_vedi,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: 'Password',
+              helperText: _registrazione ? 'Almeno 6 caratteri' : null,
+              suffixIcon: IconButton(
+                tooltip: _vedi ? 'Nascondi password' : 'Mostra password',
+                icon: Icon(_vedi ? Icons.visibility_off : Icons.visibility),
+                onPressed: () => setState(() => _vedi = !_vedi),
+              ),
+            ),
           ),
+          if (_registrazione)
+            TextField(
+              controller: _ripeti,
+              obscureText: !_vedi,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: 'Ripeti password',
+                errorText:
+                    _ripeti.text.isNotEmpty && _ripeti.text != _password.text
+                    ? 'Le password non sono uguali'
+                    : null,
+              ),
+            ),
           const SizedBox(height: 24),
           FilledButton(
             onPressed: _attendi ? null : _invia,

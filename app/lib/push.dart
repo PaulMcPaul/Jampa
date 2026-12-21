@@ -50,7 +50,10 @@ class Push {
       final n = m.notification;
       if (n == null) return;
       avvisoGlobale(
-        [n.title, n.body].whereType<String>().where((s) => s.isNotEmpty).join(': '),
+        [
+          n.title,
+          n.body,
+        ].whereType<String>().where((s) => s.isNotEmpty).join(': '),
       );
     });
     // Toccata la notifica con l'app in secondo piano.

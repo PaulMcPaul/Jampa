@@ -132,9 +132,8 @@ class Posizione {
       return _luogo;
     }
     try {
-      final luoghi = await Geocoding(
-        locale: const Locale('it', 'IT'),
-      ).placemarkFromCoordinates(p.latitude, p.longitude);
+      final luoghi = await Geocoding(locale: const Locale('it', 'IT'))
+          .placemarkFromCoordinates(p.latitude, p.longitude);
       if (luoghi.isEmpty) return _luogo;
       final l = luoghi.first;
       _luogo = {
@@ -181,8 +180,17 @@ String? siglaProvincia(String? nome) {
 
 String _chiave(String s) {
   const accenti = {
-    'à': 'a', 'á': 'a', 'è': 'e', 'é': 'e', 'ì': 'i', 'í': 'i',
-    'ò': 'o', 'ó': 'o', 'ù': 'u', 'ú': 'u', '’': '\'',
+    'à': 'a',
+    'á': 'a',
+    'è': 'e',
+    'é': 'e',
+    'ì': 'i',
+    'í': 'i',
+    'ò': 'o',
+    'ó': 'o',
+    'ù': 'u',
+    'ú': 'u',
+    '’': '\'',
   };
   final b = StringBuffer();
   for (final c in s.toLowerCase().split('')) {
@@ -192,40 +200,172 @@ String _chiave(String s) {
 }
 
 const _province = {
-  'agrigento': 'AG', 'alessandria': 'AL', 'ancona': 'AN', 'aosta': 'AO',
-  'valle d\'aosta': 'AO', 'arezzo': 'AR', 'ascoli piceno': 'AP', 'asti': 'AT',
-  'avellino': 'AV', 'bari': 'BA', 'barletta-andria-trani': 'BT',
-  'barletta andria trani': 'BT', 'belluno': 'BL', 'benevento': 'BN',
-  'bergamo': 'BG', 'biella': 'BI', 'bologna': 'BO', 'bolzano': 'BZ',
-  'alto adige': 'BZ', 'bozen': 'BZ', 'brescia': 'BS', 'brindisi': 'BR',
-  'cagliari': 'CA', 'caltanissetta': 'CL', 'campobasso': 'CB',
-  'caserta': 'CE', 'catania': 'CT', 'catanzaro': 'CZ', 'chieti': 'CH',
-  'como': 'CO', 'cosenza': 'CS', 'cremona': 'CR', 'crotone': 'KR',
-  'cuneo': 'CN', 'enna': 'EN', 'fermo': 'FM', 'ferrara': 'FE',
-  'firenze': 'FI', 'florence': 'FI', 'foggia': 'FG', 'forli-cesena': 'FC',
-  'forli cesena': 'FC', 'frosinone': 'FR', 'genova': 'GE', 'genoa': 'GE',
-  'gorizia': 'GO', 'grosseto': 'GR', 'imperia': 'IM', 'isernia': 'IS',
-  'l\'aquila': 'AQ', 'la spezia': 'SP', 'latina': 'LT', 'lecce': 'LE',
-  'lecco': 'LC', 'livorno': 'LI', 'lodi': 'LO', 'lucca': 'LU',
-  'macerata': 'MC', 'mantova': 'MN', 'mantua': 'MN', 'massa-carrara': 'MS',
-  'massa e carrara': 'MS', 'massa carrara': 'MS', 'matera': 'MT',
-  'messina': 'ME', 'milano': 'MI', 'milan': 'MI', 'modena': 'MO',
-  'monza e brianza': 'MB', 'monza e della brianza': 'MB', 'napoli': 'NA',
-  'naples': 'NA', 'novara': 'NO', 'nuoro': 'NU', 'ogliastra': 'OG',
-  'oristano': 'OR', 'padova': 'PD', 'padua': 'PD', 'palermo': 'PA',
-  'parma': 'PR', 'pavia': 'PV', 'perugia': 'PG', 'pesaro e urbino': 'PU',
-  'pesaro urbino': 'PU', 'pescara': 'PE', 'piacenza': 'PC', 'pisa': 'PI',
-  'pistoia': 'PT', 'pordenone': 'PN', 'potenza': 'PZ', 'prato': 'PO',
-  'ragusa': 'RG', 'ravenna': 'RA', 'reggio calabria': 'RC',
-  'reggio di calabria': 'RC', 'reggio emilia': 'RE', 'reggio nell\'emilia': 'RE',
-  'rieti': 'RI', 'rimini': 'RN', 'roma': 'RM', 'rome': 'RM', 'rovigo': 'RO',
-  'salerno': 'SA', 'sassari': 'SS', 'savona': 'SV', 'siena': 'SI',
-  'siracusa': 'SR', 'sondrio': 'SO', 'sud sardegna': 'SU',
-  'medio campidano': 'VS', 'sulcis iglesiente': 'SU', 'taranto': 'TA',
-  'teramo': 'TE', 'terni': 'TR', 'torino': 'TO', 'turin': 'TO',
-  'trapani': 'TP', 'trento': 'TN', 'trentino': 'TN', 'treviso': 'TV',
-  'trieste': 'TS', 'udine': 'UD', 'varese': 'VA', 'venezia': 'VE',
-  'venice': 'VE', 'verbano-cusio-ossola': 'VB', 'verbano cusio ossola': 'VB',
-  'vercelli': 'VC', 'verona': 'VR', 'vibo valentia': 'VV', 'vicenza': 'VI',
+  'agrigento': 'AG',
+  'alessandria': 'AL',
+  'ancona': 'AN',
+  'aosta': 'AO',
+  'valle d\'aosta': 'AO',
+  'arezzo': 'AR',
+  'ascoli piceno': 'AP',
+  'asti': 'AT',
+  'avellino': 'AV',
+  'bari': 'BA',
+  'barletta-andria-trani': 'BT',
+  'barletta andria trani': 'BT',
+  'belluno': 'BL',
+  'benevento': 'BN',
+  'bergamo': 'BG',
+  'biella': 'BI',
+  'bologna': 'BO',
+  'bolzano': 'BZ',
+  'alto adige': 'BZ',
+  'bozen': 'BZ',
+  'brescia': 'BS',
+  'brindisi': 'BR',
+  'cagliari': 'CA',
+  'caltanissetta': 'CL',
+  'campobasso': 'CB',
+  'caserta': 'CE',
+  'catania': 'CT',
+  'catanzaro': 'CZ',
+  'chieti': 'CH',
+  'como': 'CO',
+  'cosenza': 'CS',
+  'cremona': 'CR',
+  'crotone': 'KR',
+  'cuneo': 'CN',
+  'enna': 'EN',
+  'fermo': 'FM',
+  'ferrara': 'FE',
+  'firenze': 'FI',
+  'florence': 'FI',
+  'foggia': 'FG',
+  'forli-cesena': 'FC',
+  'forli cesena': 'FC',
+  'frosinone': 'FR',
+  'genova': 'GE',
+  'genoa': 'GE',
+  'gorizia': 'GO',
+  'grosseto': 'GR',
+  'imperia': 'IM',
+  'isernia': 'IS',
+  'l\'aquila': 'AQ',
+  'la spezia': 'SP',
+  'latina': 'LT',
+  'lecce': 'LE',
+  'lecco': 'LC',
+  'livorno': 'LI',
+  'lodi': 'LO',
+  'lucca': 'LU',
+  'macerata': 'MC',
+  'mantova': 'MN',
+  'mantua': 'MN',
+  'massa-carrara': 'MS',
+  'massa e carrara': 'MS',
+  'massa carrara': 'MS',
+  'matera': 'MT',
+  'messina': 'ME',
+  'milano': 'MI',
+  'milan': 'MI',
+  'modena': 'MO',
+  'monza e brianza': 'MB',
+  'monza e della brianza': 'MB',
+  'napoli': 'NA',
+  'naples': 'NA',
+  'novara': 'NO',
+  'nuoro': 'NU',
+  'ogliastra': 'OG',
+  'oristano': 'OR',
+  'padova': 'PD',
+  'padua': 'PD',
+  'palermo': 'PA',
+  'parma': 'PR',
+  'pavia': 'PV',
+  'perugia': 'PG',
+  'pesaro e urbino': 'PU',
+  'pesaro urbino': 'PU',
+  'pescara': 'PE',
+  'piacenza': 'PC',
+  'pisa': 'PI',
+  'pistoia': 'PT',
+  'pordenone': 'PN',
+  'potenza': 'PZ',
+  'prato': 'PO',
+  'ragusa': 'RG',
+  'ravenna': 'RA',
+  'reggio calabria': 'RC',
+  'reggio di calabria': 'RC',
+  'reggio emilia': 'RE',
+  'reggio nell\'emilia': 'RE',
+  'rieti': 'RI',
+  'rimini': 'RN',
+  'roma': 'RM',
+  'rome': 'RM',
+  'rovigo': 'RO',
+  'salerno': 'SA',
+  'sassari': 'SS',
+  'savona': 'SV',
+  'siena': 'SI',
+  'siracusa': 'SR',
+  'sondrio': 'SO',
+  'sud sardegna': 'SU',
+  'medio campidano': 'VS',
+  'sulcis iglesiente': 'SU',
+  'taranto': 'TA',
+  'teramo': 'TE',
+  'terni': 'TR',
+  'torino': 'TO',
+  'turin': 'TO',
+  'trapani': 'TP',
+  'trento': 'TN',
+  'trentino': 'TN',
+  'treviso': 'TV',
+  'trieste': 'TS',
+  'udine': 'UD',
+  'varese': 'VA',
+  'venezia': 'VE',
+  'venice': 'VE',
+  'verbano-cusio-ossola': 'VB',
+  'verbano cusio ossola': 'VB',
+  'vercelli': 'VC',
+  'verona': 'VR',
+  'vibo valentia': 'VV',
+  'vicenza': 'VI',
   'viterbo': 'VT',
 };
+
+/// Comune, provincia (sigla) e regione di un punto. Vuoto nel browser.
+Future<Map<String, String?>> luogoDaCoordinate(double lat, double lng) async {
+  if (kIsWeb) return const {};
+  try {
+    final luoghi = await Geocoding(locale: const Locale('it', 'IT'))
+        .placemarkFromCoordinates(lat, lng);
+    if (luoghi.isEmpty) return const {};
+    final l = luoghi.first;
+    String? pulito(String? s) =>
+        (s == null || s.trim().isEmpty) ? null : s.trim();
+    return {
+      'comune': pulito(l.locality) ?? pulito(l.subAdministrativeArea),
+      'provincia': siglaProvincia(l.subAdministrativeArea),
+      'regione': pulito(l.administrativeArea),
+    };
+  } catch (_) {
+    return const {};
+  }
+}
+
+/// Coordinate di un indirizzo (es. "Via Milano 10, Busto Arsizio").
+/// Nel browser non c'è il servizio: restituisce null.
+Future<({double lat, double lng})?> coordinateDaIndirizzo(
+  String indirizzo,
+) async {
+  if (kIsWeb) return null;
+  try {
+    final r = await Geocoding(locale: const Locale('it', 'IT'))
+        .locationFromAddress(indirizzo);
+    if (r.isEmpty) return null;
+    return (lat: r.first.latitude, lng: r.first.longitude);
+  } catch (_) {
+    return null;
+  }
+}
