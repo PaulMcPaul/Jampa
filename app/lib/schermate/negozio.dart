@@ -305,8 +305,9 @@ class _NegoziViciniState extends State<NegoziVicini> {
   void initState() {
     super.initState();
     db.from('categorie').select().order('nome').then((r) {
-      if (mounted)
+      if (mounted) {
         setState(() => _categorie = List<Map<String, dynamic>>.from(r));
+      }
     });
     _cerca(nuovaPosizione: true);
   }

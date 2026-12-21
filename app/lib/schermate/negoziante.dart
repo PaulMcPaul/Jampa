@@ -455,11 +455,12 @@ class _ProdottiState extends State<_Prodotti> {
           'ordine': ordine++,
         });
       }
-      if (mounted)
+      if (mounted) {
         avviso(
           context,
           p == null ? 'Prodotto aggiunto' : 'Prodotto aggiornato',
         );
+      }
       await _carica();
     } catch (e) {
       if (mounted) avviso(context, e);
@@ -759,8 +760,9 @@ class _StoricoState extends State<_Storico> {
         'storico_promozioni',
         params: {'p_negozio': widget.negozioId},
       );
-      if (mounted)
+      if (mounted) {
         setState(() => _lista = List<Map<String, dynamic>>.from(r as List));
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _lista = []);
