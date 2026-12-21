@@ -19,6 +19,7 @@ messe nel codice: vanno solo nei Secrets di Supabase.**
 ## 3. Aggiorna il database
 1. In Supabase apri **SQL Editor** > **New query**.
 2. Incolla il contenuto di `supabase/08_pagamenti.sql` e premi **Run**.
+3. Fai lo stesso con `supabase/09_permessi_server.sql`: deve comparire "tutto a posto".
 
 ## 4. Pubblica le due funzioni
 In Supabase: **Edge Functions** > **Deploy a new function** > **Via Editor**. Da fare due volte:
