@@ -4,8 +4,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show FileObject;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
+import '../posizione.dart';
 import '../push.dart';
 import 'accesso.dart';
 import 'foto.dart';
@@ -94,14 +96,19 @@ class _NegoziantePageState extends State<NegoziantePage> {
         ),
         body: TabBarView(
           children: [
-            _ProfiloNegozio(negozio: _negozio!),
-            _Prodotti(negozioId: id),
+            DatiNegozio(
+              key: ValueKey(_negozio),
+              negozio: _negozio!,
+              onSalvato: _carica,
+              fotoProfiloDi: db.auth.currentUser!.id,
+            ),
+            ProdottiNegozio(negozioId: id),
             _NuovaPromozione(
               negozio: _negozio!,
               crediti: _crediti,
               onInviata: _carica,
             ),
-            _Storico(negozioId: id),
+            StoricoPromozioni(negozioId: id),
             _CassaQr(negozioId: id),
           ],
         ),
@@ -206,55 +213,258 @@ class _NuovoNegozioState extends State<_NuovoNegozio> {
 }
 
 // ----------------------------------------------------------------- Profilo negozio
-class _ProfiloNegozio extends StatelessWidget {
-  const _ProfiloNegozio({required this.negozio});
+/// Dati del negozio modificabili (dal negoziante e dall'amministratore):
+/// nome, titolare, categoria, indirizzo, telefono, email e posizione.
+class DatiNegozio extends StatefulWidget {
+  const DatiNegozio({
+    super.key,
+    required this.negozio,
+    required this.onSalvato,
+    this.fotoProfiloDi,
+  });
   final Map<String, dynamic> negozio;
+  final VoidCallback onSalvato;
+
+  /// Account di cui mostrare la foto profilo (null = nessuna).
+  final String? fotoProfiloDi;
+
+  @override
+  State<DatiNegozio> createState() => _DatiNegozioState();
+}
+
+class _DatiNegozioState extends State<DatiNegozio> {
+  late final _nome = TextEditingController(text: widget.negozio['nome']);
+  late final _titolare = TextEditingController(
+    text: widget.negozio['titolare'] ?? '',
+  );
+  late final _indirizzo = TextEditingController(
+    text: widget.negozio['indirizzo'] ?? '',
+  );
+  late final _comune = TextEditingController(
+    text: widget.negozio['comune'] ?? '',
+  );
+  late final _telefono = TextEditingController(
+    text: widget.negozio['telefono'] ?? '',
+  );
+  late final _email = TextEditingController(
+    text: widget.negozio['email'] ?? '',
+  );
+  late int? _categoria = widget.negozio['categoria_id'] as int?;
+  late double _lat = (widget.negozio['lat'] as num).toDouble();
+  late double _lng = (widget.negozio['lng'] as num).toDouble();
+  Map<String, String?> _luogo = {};
+  bool _posizioneCambiata = false;
+  bool _occupato = false;
+  List<Map<String, dynamic>> _categorie = [];
+
+  @override
+  void initState() {
+    super.initState();
+    db.from('categorie').select().order('nome').then((r) {
+      if (mounted) {
+        setState(() => _categorie = List<Map<String, dynamic>>.from(r));
+      }
+    });
+  }
+
+  Future<void> _nuovaPosizione(double lat, double lng) async {
+    final luogo = await luogoDaCoordinate(lat, lng);
+    setState(() {
+      _lat = lat;
+      _lng = lng;
+      _luogo = luogo;
+      _posizioneCambiata = true;
+      if ((luogo['comune'] ?? '') != '') _comune.text = luogo['comune']!;
+    });
+  }
+
+  Future<void> _daIndirizzo() async {
+    final testo = [
+      _indirizzo.text.trim(),
+      _comune.text.trim(),
+    ].where((x) => x.isNotEmpty).join(', ');
+    if (testo.isEmpty) {
+      avviso(context, 'Scrivi prima indirizzo e comune');
+      return;
+    }
+    setState(() => _occupato = true);
+    final c = await coordinateDaIndirizzo('$testo, Italia');
+    if (c == null) {
+      if (mounted) {
+        avviso(
+          context,
+          'Indirizzo non trovato (nel browser questa ricerca non è disponibile: '
+          'usa l\'app sul telefono o la posizione attuale)',
+        );
+      }
+    } else {
+      await _nuovaPosizione(c.lat, c.lng);
+      if (mounted) {
+        avviso(context, 'Posizione trovata: controllala sulla mappa e salva');
+      }
+    }
+    if (mounted) setState(() => _occupato = false);
+  }
+
+  Future<void> _daTelefono() async {
+    setState(() => _occupato = true);
+    try {
+      final p = await posizioneAttuale();
+      await _nuovaPosizione(p.latitude, p.longitude);
+    } catch (e) {
+      if (mounted) avviso(context, e);
+    } finally {
+      if (mounted) setState(() => _occupato = false);
+    }
+  }
+
+  Future<void> _salva() async {
+    if (_nome.text.trim().isEmpty) {
+      avviso(context, 'Il nome del negozio non può essere vuoto');
+      return;
+    }
+    setState(() => _occupato = true);
+    try {
+      await db
+          .from('negozi')
+          .update({
+            'nome': _nome.text.trim(),
+            'titolare': _titolare.text.trim(),
+            'categoria_id': _categoria,
+            'indirizzo': _indirizzo.text.trim(),
+            'comune': _comune.text.trim(),
+            'telefono': _telefono.text.trim(),
+            'email': _email.text.trim(),
+            'lat': _lat,
+            'lng': _lng,
+            if ((_luogo['provincia'] ?? '') != '')
+              'provincia': _luogo['provincia'],
+            if ((_luogo['regione'] ?? '') != '') 'regione': _luogo['regione'],
+          })
+          .eq('id', widget.negozio['id']);
+      _posizioneCambiata = false;
+      if (mounted) avviso(context, 'Dati del negozio salvati');
+      widget.onSalvato();
+    } catch (e) {
+      if (mounted) avviso(context, e);
+    } finally {
+      if (mounted) setState(() => _occupato = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
+      const Text(
+        'Dati del negozio',
+        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+      ),
+      TextField(
+        controller: _nome,
+        decoration: const InputDecoration(labelText: 'Nome del negozio'),
+      ),
+      TextField(
+        controller: _titolare,
+        decoration: const InputDecoration(labelText: 'Titolare'),
+      ),
+      DropdownButtonFormField<int>(
+        initialValue: _categoria,
+        decoration: const InputDecoration(labelText: 'Categoria'),
+        items: [
+          for (final c in _categorie)
+            DropdownMenuItem(value: c['id'] as int, child: Text(c['nome'])),
+        ],
+        onChanged: (v) => setState(() => _categoria = v),
+      ),
+      TextField(
+        controller: _indirizzo,
+        decoration: const InputDecoration(labelText: 'Indirizzo'),
+      ),
+      TextField(
+        controller: _comune,
+        decoration: const InputDecoration(labelText: 'Comune'),
+      ),
+      TextField(
+        controller: _telefono,
+        keyboardType: TextInputType.phone,
+        decoration: const InputDecoration(labelText: 'Telefono'),
+      ),
+      TextField(
+        controller: _email,
+        keyboardType: TextInputType.emailAddress,
+        decoration: const InputDecoration(labelText: 'Email del negozio'),
+      ),
+      const SizedBox(height: 16),
       Text(
-        negozio['nome'],
-        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+        'Posizione sulla mappa${_posizioneCambiata ? ' (nuova, da salvare)' : ''}',
+        style: const TextStyle(fontWeight: FontWeight.bold),
       ),
       Text(
-        [
-          negozio['indirizzo'],
-          negozio['comune'],
-        ].where((x) => x != null && x != '').join(', '),
+        '${_lat.toStringAsFixed(5)}, ${_lng.toStringAsFixed(5)}',
+        style: const TextStyle(color: Colors.black54),
       ),
-      if ((negozio['telefono'] ?? '') != '')
-        Text('Telefono: ${negozio['telefono']}'),
-      if ((negozio['email'] ?? '') != '') Text('Email: ${negozio['email']}'),
+      Wrap(
+        spacing: 8,
+        children: [
+          TextButton.icon(
+            onPressed: () => launchUrl(
+              Uri.parse(
+                'https://www.google.com/maps/search/?api=1&query=$_lat,$_lng',
+              ),
+              mode: LaunchMode.externalApplication,
+            ),
+            icon: const Icon(Icons.map),
+            label: const Text('Controlla su Google Maps'),
+          ),
+          TextButton.icon(
+            onPressed: _occupato ? null : _daIndirizzo,
+            icon: const Icon(Icons.search),
+            label: const Text('Trova dall\'indirizzo'),
+          ),
+          TextButton.icon(
+            onPressed: _occupato ? null : _daTelefono,
+            icon: const Icon(Icons.my_location),
+            label: const Text('Usa la posizione di questo telefono'),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      FilledButton.icon(
+        onPressed: _occupato ? null : _salva,
+        icon: const Icon(Icons.save),
+        label: const Text('Salva i dati del negozio'),
+      ),
       const SizedBox(height: 24),
       GalleriaFoto(
         tabella: 'foto_negozi',
         colonna: 'negozio_id',
-        id: negozio['id'],
+        id: widget.negozio['id'],
         titolo: 'Foto del negozio',
       ),
-      const SizedBox(height: 24),
-      GalleriaFoto(
-        tabella: 'foto_profili',
-        colonna: 'profilo_id',
-        id: db.auth.currentUser!.id,
-        titolo: 'La tua foto profilo',
-      ),
+      if (widget.fotoProfiloDi != null) ...[
+        const SizedBox(height: 24),
+        GalleriaFoto(
+          tabella: 'foto_profili',
+          colonna: 'profilo_id',
+          id: widget.fotoProfiloDi!,
+          titolo: 'La tua foto profilo',
+        ),
+      ],
     ],
   );
 }
 
 // ----------------------------------------------------------------- Prodotti
-class _Prodotti extends StatefulWidget {
-  const _Prodotti({required this.negozioId});
+class ProdottiNegozio extends StatefulWidget {
+  const ProdottiNegozio({super.key, required this.negozioId});
   final String negozioId;
 
   @override
-  State<_Prodotti> createState() => _ProdottiState();
+  State<ProdottiNegozio> createState() => _ProdottiState();
 }
 
-class _ProdottiState extends State<_Prodotti> {
+class _ProdottiState extends State<ProdottiNegozio> {
   List<Map<String, dynamic>> _lista = [];
 
   @override
@@ -737,15 +947,22 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
 }
 
 // ----------------------------------------------------------------- Storico promozioni
-class _Storico extends StatefulWidget {
-  const _Storico({required this.negozioId});
+class StoricoPromozioni extends StatefulWidget {
+  const StoricoPromozioni({
+    super.key,
+    required this.negozioId,
+    this.admin = false,
+  });
   final String negozioId;
 
+  /// L'amministratore può anche eliminare la promozione (e la sua foto).
+  final bool admin;
+
   @override
-  State<_Storico> createState() => _StoricoState();
+  State<StoricoPromozioni> createState() => _StoricoState();
 }
 
-class _StoricoState extends State<_Storico> {
+class _StoricoState extends State<StoricoPromozioni> {
   List<Map<String, dynamic>>? _lista;
 
   @override
@@ -794,6 +1011,38 @@ class _StoricoState extends State<_Storico> {
     if (ok != true) return;
     try {
       await db.rpc('annulla_promozione', params: {'p_promozione': p['id']});
+      await _carica();
+    } catch (e) {
+      if (mounted) avviso(context, e);
+    }
+  }
+
+  Future<void> _elimina(Map<String, dynamic> p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: Text(
+          'Eliminare del tutto «${p['titolo']}»? Spariscono anche le notifiche '
+          'ricevute dai clienti. I punti già presi restano.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('No'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Elimina'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await db.from('promozioni').delete().eq('id', p['id']);
+      if (p['foto'] != null) {
+        await db.storage.from('foto').remove([p['foto']]);
+      }
       await _carica();
     } catch (e) {
       if (mounted) avviso(context, e);
@@ -892,14 +1141,26 @@ class _StoricoState extends State<_Storico> {
                             ],
                           ),
                         ),
-                        if (p['annullata'] != true)
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton(
-                              onPressed: () => _annulla(p),
-                              child: const Text('Annulla promozione'),
-                            ),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Wrap(
+                            children: [
+                              if (p['annullata'] != true)
+                                TextButton(
+                                  onPressed: () => _annulla(p),
+                                  child: const Text('Annulla promozione'),
+                                ),
+                              if (widget.admin)
+                                TextButton(
+                                  onPressed: () => _elimina(p),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: Colors.red,
+                                  ),
+                                  child: const Text('Elimina'),
+                                ),
+                            ],
                           ),
+                        ),
                       ],
                     ),
                   ),

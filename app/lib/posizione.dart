@@ -333,3 +333,39 @@ const _province = {
   'vicenza': 'VI',
   'viterbo': 'VT',
 };
+
+/// Comune, provincia (sigla) e regione di un punto. Vuoto nel browser.
+Future<Map<String, String?>> luogoDaCoordinate(double lat, double lng) async {
+  if (kIsWeb) return const {};
+  try {
+    final luoghi = await Geocoding(locale: const Locale('it', 'IT'))
+        .placemarkFromCoordinates(lat, lng);
+    if (luoghi.isEmpty) return const {};
+    final l = luoghi.first;
+    String? pulito(String? s) =>
+        (s == null || s.trim().isEmpty) ? null : s.trim();
+    return {
+      'comune': pulito(l.locality) ?? pulito(l.subAdministrativeArea),
+      'provincia': siglaProvincia(l.subAdministrativeArea),
+      'regione': pulito(l.administrativeArea),
+    };
+  } catch (_) {
+    return const {};
+  }
+}
+
+/// Coordinate di un indirizzo (es. "Via Milano 10, Busto Arsizio").
+/// Nel browser non c'è il servizio: restituisce null.
+Future<({double lat, double lng})?> coordinateDaIndirizzo(
+  String indirizzo,
+) async {
+  if (kIsWeb) return null;
+  try {
+    final r = await Geocoding(locale: const Locale('it', 'IT'))
+        .locationFromAddress(indirizzo);
+    if (r.isEmpty) return null;
+    return (lat: r.first.latitude, lng: r.first.longitude);
+  } catch (_) {
+    return null;
+  }
+}
