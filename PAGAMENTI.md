@@ -58,8 +58,10 @@ di Stripe vengono rifiutate e i crediti non arrivano.
 - Gli acquisti stanno nella tabella `pagamenti`; il negoziante vede solo i suoi.
 - Al pagamento Stripe chiede indirizzo, partita IVA (facoltativa) e codice SDI o PEC (facoltativo):
   li trovi nel pagamento, su Stripe. **Stripe non manda la fattura elettronica allo SDI.**
-- Si compra solo dal sito. Nell'app Android si vedono saldo e movimenti: Google Play non permette di
-  vendere crediti nell'app con un pagamento diverso dal suo, né di mettere un link al sito per comprarli.
+- Si compra solo dal sito. Nell'app Android si vedono saldo e movimenti: per vendere crediti
+  dentro l'app, o mettere un link al sito per comprarli, Google Play chiede di aderire ai suoi programmi
+  e trattiene una commissione (dal 30 giugno 2026 in Europa: 10% sul primo milione di dollari l'anno, più 5%
+  se si usa il pagamento di Google). Dettagli: https://support.google.com/googleplay/android-developer/answer/16954621
 - I rimborsi si fanno da Stripe; i crediti si tolgono a mano dal pannello amministratore.
 
 ## Andare in produzione (quando deciderai)

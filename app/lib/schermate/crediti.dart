@@ -20,9 +20,9 @@ String? prendiEsitoPagamento() {
 
 /// Scheda "Crediti" del negoziante: saldo, pacchetti da comprare, movimenti.
 ///
-/// Si compra solo dal sito: sull'app Android Google Play non permette di
-/// vendere crediti con un sistema di pagamento diverso dal suo, né di
-/// mettere un link al sito per comprarli.
+/// Si compra solo dal sito: per vendere crediti nell'app Android, o mettere
+/// un link al sito per comprarli, Google Play chiede di aderire ai suoi
+/// programmi e trattiene una commissione.
 class CreditiNegozio extends StatefulWidget {
   const CreditiNegozio({
     super.key,
