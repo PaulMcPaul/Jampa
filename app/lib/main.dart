@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config.dart';
+import 'push.dart';
 import 'schermate/home.dart';
 
 Future<void> main() async {
@@ -11,10 +12,18 @@ Future<void> main() async {
     return;
   }
   await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
+  await Push.inizializza();
   runApp(const JampaApp());
 }
 
 SupabaseClient get db => Supabase.instance.client;
+
+/// Per mostrare avvisi anche fuori da una schermata (es. push arrivata).
+final messaggi = GlobalKey<ScaffoldMessengerState>();
+
+void avvisoGlobale(String testo) => messaggi.currentState?.showSnackBar(
+  SnackBar(content: Text(testo), duration: const Duration(seconds: 6)),
+);
 
 class JampaApp extends StatelessWidget {
   const JampaApp({super.key});
@@ -23,6 +32,7 @@ class JampaApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Jampa',
+      scaffoldMessengerKey: messaggi,
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(jampaBlu)),

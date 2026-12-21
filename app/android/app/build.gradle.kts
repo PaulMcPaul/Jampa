@@ -4,6 +4,13 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Notifiche push: serve il file google-services.json scaricato da Firebase
+// (va messo in android/app/). Senza il file l'app si costruisce lo stesso,
+// ma non riceve le push.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "it.jampa.jampa"
     compileSdk = flutter.compileSdkVersion
