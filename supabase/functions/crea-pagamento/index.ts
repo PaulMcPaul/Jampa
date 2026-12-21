@@ -150,6 +150,11 @@ Deno.serve(async (req) => {
   } catch (e) {
     console.error('Stripe', e)
     await admin.from('pagamenti').update({ stato: 'annullato' }).eq('id', pagamento.id)
-    return risposta({ errore: 'Stripe non risponde, riprova tra poco' }, 502)
+    if (e instanceof Stripe.errors.StripeConnectionError) {
+      return risposta({ errore: 'Stripe non risponde, riprova tra poco' }, 502)
+    }
+    // Stripe ha risposto ma ha rifiutato: il motivo completo è nei Logs della funzione.
+    const motivo = e instanceof Stripe.errors.StripeError ? e.code ?? e.type : 'errore interno'
+    return risposta({ errore: `Pagamento non avviato (${motivo})` }, 502)
   }
 })
