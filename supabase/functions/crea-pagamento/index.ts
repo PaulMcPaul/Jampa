@@ -113,6 +113,10 @@ Deno.serve(async (req) => {
     const stripe = new Stripe(chiave, { httpClient: Stripe.createFetchHttpClient() })
     const sessione = await stripe.checkout.sessions.create({
       mode: 'payment',
+      // Sugli account nuovi Stripe può attivare da solo "Managed Payments" (vende lui
+      // al posto nostro, 3,5% in più): rifiuta i prodotti senza codice fiscale
+      // e la raccolta della partita IVA. Qui non lo usiamo.
+      managed_payments: { enabled: false },
       locale: 'it',
       client_reference_id: pagamento.id,
       metadata: { pagamento: pagamento.id },
