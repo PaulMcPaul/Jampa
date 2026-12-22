@@ -9,7 +9,7 @@ Una sola app per Android e browser, collegata a Supabase.
 4. Su un telefono Android collegato: `flutter run `
 
 ## Cosa c'è
-- `lib/schermate/home.dart`: homepage con carosello (sponsorizzati + ultimi prodotti).
+- `lib/schermate/home.dart`: homepage con carosello (sponsorizzati + ultimi prodotti). Il logo è `assets/logo-jampa.png`, ricavato da `assets/logo-jampa.svg` (vettoriale, resta nitido a ogni misura).
 - `lib/schermate/accesso.dart`: entra / registrati come negoziante o utente.
 - `lib/schermate/password.dart`: password dimenticata, con codice via mail (vedi `EMAIL.md`).
 - `lib/schermate/negoziante.dart`: apri il negozio, prodotti con foto, invio promozioni con anteprima delle persone raggiunte, cassa con scanner QR.
