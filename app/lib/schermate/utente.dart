@@ -163,19 +163,19 @@ class _RicevuteState extends State<_Ricevute> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
+              TextButton(
+                onPressed: () => segnala(
+                  ctx,
+                  negozioId: s['id'] as String,
+                  promozioneId: p['id'] as String?,
+                  cosa: 'la promozione',
+                ),
+                child: const Text('Segnala', style: TextStyle(fontSize: 12)),
+              ),
             ],
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: () => segnala(
-              ctx,
-              negozioId: s['id'] as String,
-              promozioneId: p['id'] as String?,
-              cosa: 'la promozione',
-            ),
-            child: const Text('Segnala'),
-          ),
           TextButton(
             onPressed: () {
               Navigator.pop(ctx);
