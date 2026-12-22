@@ -140,7 +140,7 @@ class _RicevuteState extends State<_Ricevute> {
                     child: Image.network(
                       urlFoto(p['foto']),
                       height: 180,
-                      fit: BoxFit.cover,
+                      fit: BoxFit.contain,
                       errorBuilder: (_, _, _) => const SizedBox.shrink(),
                     ),
                   ),

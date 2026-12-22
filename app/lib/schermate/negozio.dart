@@ -57,32 +57,27 @@ Future<void> portamiA(Object? lat, Object? lng) => launchUrl(
   mode: LaunchMode.externalApplication,
 );
 
-/// Computer e tablet: qui un riquadro a tutta larghezza taglierebbe le foto.
+/// Computer e tablet: qui i riquadri delle foto sono più alti e centrati.
 bool schermoLargo(BuildContext context) =>
     MediaQuery.sizeOf(context).width >= 700;
 
 /// Foto da Supabase con riquadro grigio e icona se manca o non si carica.
-/// Sul telefono e nelle miniature riempie il riquadro; sugli schermi larghi
-/// si vede intera, su fondo bianco.
+/// La foto si vede sempre intera, mai tagliata, su fondo bianco.
 Widget fotoOVuoto(String? percorso, {double? larghezza, double? altezza}) =>
-    Builder(
-      builder: (context) {
-        final vuota = percorso == null || percorso.isEmpty;
-        final intera = larghezza == null && schermoLargo(context);
-        return Container(
-          width: larghezza,
-          height: altezza,
-          color: intera && !vuota ? Colors.white : Colors.black12,
-          child: vuota
-              ? const Icon(Icons.storefront, color: Colors.black38, size: 40)
-              : Image.network(
-                  urlFoto(percorso),
-                  fit: intera ? BoxFit.contain : BoxFit.cover,
-                  errorBuilder: (_, _, _) =>
-                      const Icon(Icons.broken_image, color: Colors.black38),
-                ),
-        );
-      },
+    Container(
+      width: larghezza,
+      height: altezza,
+      color: percorso == null || percorso.isEmpty
+          ? Colors.black12
+          : Colors.white,
+      child: percorso == null || percorso.isEmpty
+          ? const Icon(Icons.storefront, color: Colors.black38, size: 40)
+          : Image.network(
+              urlFoto(percorso),
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) =>
+                  const Icon(Icons.broken_image, color: Colors.black38),
+            ),
     );
 
 // ----------------------------------------------------------------- Pagina del negozio
@@ -174,7 +169,7 @@ class _NegozioPageState extends State<NegozioPage> {
               children: [
                 if (_foto.isNotEmpty)
                   SizedBox(
-                    height: largo ? 400 : 200,
+                    height: largo ? 400 : 260,
                     child: PageView(
                       children: [
                         for (final f in _foto) fotoOVuoto(f['percorso']),
@@ -281,7 +276,7 @@ class _SchedaProdotto extends StatelessWidget {
         children: [
           if (foto.isNotEmpty)
             SizedBox(
-              height: schermoLargo(context) ? 380 : 180,
+              height: schermoLargo(context) ? 380 : 260,
               child: PageView(
                 children: [for (final f in foto) fotoOVuoto(f['percorso'])],
               ),

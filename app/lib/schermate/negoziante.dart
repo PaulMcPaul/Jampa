@@ -878,7 +878,7 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
                   _anteprimaFoto!,
                   width: 72,
                   height: 72,
-                  fit: BoxFit.cover,
+                  fit: BoxFit.contain,
                 ),
               ),
             ),
