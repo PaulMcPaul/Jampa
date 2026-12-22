@@ -15,6 +15,17 @@ import '../config.dart';
 bool get mappaDisponibile =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+/// Segnaposto Jampa, diverso da quelli di Google: la punta in basso al centro
+/// indica il punto esatto. Si ridisegna da assets/segnaposto-jampa.svg.
+const _segnaposto = 'assets/segnaposto-jampa.png';
+const _segnapostoLargo = 52.0;
+const _segnapostoAlto = 64.0;
+final _segnapostoGoogle = AssetMapBitmap(
+  _segnaposto,
+  width: _segnapostoLargo,
+  height: _segnapostoAlto,
+);
+
 /// La mappa sta dentro schede che scorrono: così i gesti restano a lei.
 final _gestiMappa = {
   Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
@@ -89,6 +100,7 @@ class _MappaNegoziState extends State<MappaNegozi> {
           for (final n in widget.negozi)
             Marker(
               markerId: MarkerId(n['id'] as String),
+              icon: _segnapostoGoogle,
               position: LatLng(
                 (n['lat'] as num).toDouble(),
                 (n['lng'] as num).toDouble(),
@@ -145,10 +157,14 @@ class _MappaWeb extends StatelessWidget {
         markers: [
           osm.Marker(
             point: ll.LatLng(punto.latitude, punto.longitude),
-            width: 44,
-            height: 44,
+            width: _segnapostoLargo,
+            height: _segnapostoAlto,
             alignment: Alignment.topCenter,
-            child: const Icon(Icons.location_on, size: 44, color: Colors.red),
+            child: Image.asset(
+              _segnaposto,
+              key: const Key('segnaposto'),
+              filterQuality: FilterQuality.medium,
+            ),
           ),
         ],
       ),
@@ -202,6 +218,7 @@ class AnteprimaPosizione extends StatelessWidget {
                     markers: {
                       Marker(
                         markerId: const MarkerId('negozio'),
+                        icon: _segnapostoGoogle,
                         position: posizione,
                       ),
                     },
@@ -264,6 +281,7 @@ class _SpostaSegnapostoState extends State<SpostaSegnaposto> {
                   markers: {
                     Marker(
                       markerId: const MarkerId('negozio'),
+                      icon: _segnapostoGoogle,
                       position: _punto,
                       draggable: true,
                       onDragEnd: (p) => setState(() => _punto = p),

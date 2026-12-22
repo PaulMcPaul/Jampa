@@ -26,7 +26,7 @@ void main() {
     await t.tap(find.text('apri'));
     await t.pumpAndSettle();
     await t.tapAt(
-      t.getCenter(find.byIcon(Icons.location_on)) + const Offset(100, -80),
+      t.getCenter(find.byKey(const Key('segnaposto'))) + const Offset(100, -80),
     );
     await t.pump(const Duration(seconds: 1));
     await t.tap(find.text('Usa questa posizione'));

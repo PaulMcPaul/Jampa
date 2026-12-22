@@ -16,7 +16,7 @@ Una sola app per Android e browser, collegata a Supabase.
 - `lib/schermate/utente.dart`: promozioni ricevute con QR, "Portami al negozio" su Google Maps, punti e premi, preferenze.
 - `lib/schermate/admin.dart`: elenco negozi, regalo crediti, sospensione.
 
-- `lib/schermate/mappa.dart`: mappa dei negozi vicini e spostamento del segnaposto del negozio (solo Android).
+- `lib/schermate/mappa.dart`: mappa dei negozi vicini (solo Android) e spostamento del segnaposto del negozio. Il segnaposto Jampa è `assets/segnaposto-jampa.png`, disegnato da `assets/segnaposto-jampa.svg`.
 - `lib/push.dart`: notifiche push con Firebase (serve `android/app/google-services.json`, vedi `NOTIFICHE_PUSH.md`).
 - `lib/posizione.dart`: posizione anche in secondo piano, con comune, provincia e regione.
 
