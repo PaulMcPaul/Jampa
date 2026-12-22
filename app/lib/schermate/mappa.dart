@@ -2,13 +2,16 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter_map/flutter_map.dart' as osm;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:latlong2/latlong.dart' as ll;
 import 'package:material_ui/material_ui.dart';
 
 import '../config.dart';
 
-/// La mappa c'è solo nell'app Android: lì è gratuita. Nel browser servirebbe
-/// un'altra chiave, a pagamento oltre una certa soglia di aperture.
+/// Google Maps c'è solo nell'app Android: lì è gratuita. Nel browser servirebbe
+/// un'altra chiave, a pagamento oltre una certa soglia di aperture: per il
+/// segnaposto del negozio il sito usa OpenStreetMap ([_MappaWeb]).
 bool get mappaDisponibile =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
@@ -103,14 +106,79 @@ class _MappaNegoziState extends State<MappaNegozi> {
 }
 
 // ----------------------------------------------------------------- Posizione del negozio
+/// Mappa OpenStreetMap con un segnaposto, per il sito.
+class _MappaWeb extends StatelessWidget {
+  const _MappaWeb({
+    super.key,
+    required this.centro,
+    required this.punto,
+    required this.zoom,
+    this.onTocca,
+  });
+  final LatLng centro;
+  final LatLng punto;
+  final double zoom;
+
+  /// Null = mappa ferma.
+  final void Function(LatLng punto)? onTocca;
+
+  @override
+  Widget build(BuildContext context) => osm.FlutterMap(
+    options: osm.MapOptions(
+      initialCenter: ll.LatLng(centro.latitude, centro.longitude),
+      initialZoom: zoom,
+      maxZoom: 19,
+      interactionOptions: osm.InteractionOptions(
+        flags: onTocca == null
+            ? osm.InteractiveFlag.none
+            : osm.InteractiveFlag.all & ~osm.InteractiveFlag.rotate,
+      ),
+      onTap: (_, p) => onTocca?.call(LatLng(p.latitude, p.longitude)),
+    ),
+    children: [
+      osm.TileLayer(
+        urlTemplate: mappaWebUrl,
+        userAgentPackageName: 'it.jampa.jampa',
+        maxNativeZoom: 19,
+      ),
+      osm.MarkerLayer(
+        markers: [
+          osm.Marker(
+            point: ll.LatLng(punto.latitude, punto.longitude),
+            width: 44,
+            height: 44,
+            alignment: Alignment.topCenter,
+            child: const Icon(Icons.location_on, size: 44, color: Colors.red),
+          ),
+        ],
+      ),
+      const Align(
+        alignment: Alignment.bottomRight,
+        child: ColoredBox(
+          color: Colors.white70,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: Text(
+              '© OpenStreetMap contributors',
+              style: TextStyle(fontSize: 11, color: Colors.black87),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
 /// Piccola mappa ferma: toccandola si apre [SpostaSegnaposto].
 class AnteprimaPosizione extends StatelessWidget {
   const AnteprimaPosizione({
     super.key,
     required this.posizione,
     required this.onTocca,
+    this.zoom = 16,
   });
   final LatLng posizione;
+  final double zoom;
   final VoidCallback? onTocca;
 
   @override
@@ -122,21 +190,28 @@ class AnteprimaPosizione extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           AbsorbPointer(
-            child: GoogleMap(
-              // La mappa ferma non segue i cambi: con una chiave nuova si ricrea.
-              key: ValueKey(posizione),
-              liteModeEnabled: true,
-              initialCameraPosition: CameraPosition(
-                target: posizione,
-                zoom: 16,
-              ),
-              markers: {
-                Marker(
-                  markerId: const MarkerId('negozio'),
-                  position: posizione,
-                ),
-              },
-            ),
+            // La mappa ferma non segue i cambi: con una chiave nuova si ricrea.
+            child: mappaDisponibile
+                ? GoogleMap(
+                    key: ValueKey(posizione),
+                    liteModeEnabled: true,
+                    initialCameraPosition: CameraPosition(
+                      target: posizione,
+                      zoom: zoom,
+                    ),
+                    markers: {
+                      Marker(
+                        markerId: const MarkerId('negozio'),
+                        position: posizione,
+                      ),
+                    },
+                  )
+                : _MappaWeb(
+                    key: ValueKey(posizione),
+                    centro: posizione,
+                    punto: posizione,
+                    zoom: zoom,
+                  ),
           ),
           Material(
             type: MaterialType.transparency,
@@ -151,8 +226,9 @@ class AnteprimaPosizione extends StatelessWidget {
 /// Mappa a tutto schermo per correggere la posizione del negozio.
 /// Restituisce il punto scelto, o null se si torna indietro.
 class SpostaSegnaposto extends StatefulWidget {
-  const SpostaSegnaposto({super.key, required this.partenza});
+  const SpostaSegnaposto({super.key, required this.partenza, this.zoom = 18});
   final LatLng partenza;
+  final double zoom;
 
   @override
   State<SpostaSegnaposto> createState() => _SpostaSegnapostoState();
@@ -166,30 +242,40 @@ class _SpostaSegnapostoState extends State<SpostaSegnaposto> {
     appBar: AppBar(title: const Text('Posizione del negozio')),
     body: Column(
       children: [
-        const Padding(
-          padding: EdgeInsets.all(12),
+        Padding(
+          padding: const EdgeInsets.all(12),
           child: Text(
-            'Tocca il punto giusto sulla mappa, oppure tieni premuto il '
-            'segnaposto e trascinalo.',
+            mappaDisponibile
+                ? 'Tocca il punto giusto sulla mappa, oppure tieni premuto il '
+                      'segnaposto e trascinalo.'
+                : 'Tocca il punto giusto sulla mappa: il segnaposto si sposta '
+                      'lì. Trascina la mappa per muoverti.',
           ),
         ),
         Expanded(
-          child: GoogleMap(
-            initialCameraPosition: CameraPosition(
-              target: widget.partenza,
-              zoom: 18,
-            ),
-            mapToolbarEnabled: false,
-            onTap: (p) => setState(() => _punto = p),
-            markers: {
-              Marker(
-                markerId: const MarkerId('negozio'),
-                position: _punto,
-                draggable: true,
-                onDragEnd: (p) => setState(() => _punto = p),
-              ),
-            },
-          ),
+          child: mappaDisponibile
+              ? GoogleMap(
+                  initialCameraPosition: CameraPosition(
+                    target: widget.partenza,
+                    zoom: widget.zoom,
+                  ),
+                  mapToolbarEnabled: false,
+                  onTap: (p) => setState(() => _punto = p),
+                  markers: {
+                    Marker(
+                      markerId: const MarkerId('negozio'),
+                      position: _punto,
+                      draggable: true,
+                      onDragEnd: (p) => setState(() => _punto = p),
+                    ),
+                  },
+                )
+              : _MappaWeb(
+                  centro: widget.partenza,
+                  punto: _punto,
+                  zoom: widget.zoom,
+                  onTocca: (p) => setState(() => _punto = p),
+                ),
         ),
         SafeArea(
           top: false,

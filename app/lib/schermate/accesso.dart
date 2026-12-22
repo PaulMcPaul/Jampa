@@ -107,8 +107,9 @@ class _AccessoPageState extends State<AccessoPage> {
       'negoziante' => const NegoziantePage(),
       _ => const UtentePage(),
     };
-    Navigator.of(context)
-        .pushReplacement(MaterialPageRoute(builder: (_) => pagina));
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => AreaAccount(child: pagina)),
+    );
   }
 
   @override
@@ -180,6 +181,69 @@ class _AccessoPageState extends State<AccessoPage> {
   }
 }
 
+/// Esce dall'account e torna alla homepage.
+Future<void> disconnetti(BuildContext context) async {
+  final navigatore = Navigator.of(context);
+  await Posizione.ferma();
+  await Push.cancella();
+  try {
+    await db.auth.signOut();
+  } catch (e) {
+    // Senza rete l'account è comunque già tolto da questo dispositivo.
+    debugPrint('Uscita non comunicata al server: $e');
+  }
+  if (navigatore.mounted) navigatore.popUntil((r) => r.isFirst);
+}
+
+/// Avvolge le pagine di un account connesso: tornando alla homepage con la
+/// freccia (o il tasto indietro del telefono e del browser) chiede se uscire.
+class AreaAccount extends StatefulWidget {
+  const AreaAccount({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<AreaAccount> createState() => _AreaAccountState();
+}
+
+class _AreaAccountState extends State<AreaAccount> {
+  bool _uscita = false;
+
+  Future<void> _chiedi() async {
+    if (_uscita) return;
+    _uscita = true;
+    final esci = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Vuoi uscire dall\'account?'),
+        content: const Text(
+          'Per tornare alla homepage devi disconnetterti dal tuo account.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('No'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Sì'),
+          ),
+        ],
+      ),
+    );
+    if (esci == true && mounted) await disconnetti(context);
+    _uscita = false;
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (uscito, _) {
+      if (!uscito) _chiedi();
+    },
+    child: widget.child,
+  );
+}
+
 /// Tasto "Esci" per tutte le aree.
 class EsciButton extends StatelessWidget {
   const EsciButton({super.key});
@@ -188,11 +252,6 @@ class EsciButton extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     tooltip: 'Esci',
     icon: const Icon(Icons.logout),
-    onPressed: () async {
-      await Posizione.ferma();
-      await Push.cancella();
-      await db.auth.signOut();
-      if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
-    },
+    onPressed: () => disconnetti(context),
   );
 }

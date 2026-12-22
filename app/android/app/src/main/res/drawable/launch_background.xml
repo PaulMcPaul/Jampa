@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modify this file to customize your launch splash screen -->
+<!-- Schermata di avvio fino ad Android 11: logo bianco su blu Jampa.
+     Da Android 12 in poi vale values-v31/styles.xml. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@android:color/white" />
-
-    <!-- You can insert your own image assets here -->
-    <!-- <item>
-        <bitmap
-            android:gravity="center"
-            android:src="@mipmap/launch_image" />
-    </item> -->
+    <item android:drawable="@color/jampa_blu" />
+    <item
+        android:width="192dp"
+        android:height="192dp"
+        android:drawable="@drawable/logo_avvio"
+        android:gravity="center" />
 </layer-list>
