@@ -1,11 +1,11 @@
 {
-    "name": "jampa",
-    "short_name": "jampa",
+    "name": "Jampa",
+    "short_name": "Jampa",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#3D69AA",
+    "theme_color": "#3D69AA",
+    "description": "Le promozioni dei negozi vicino a te.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
