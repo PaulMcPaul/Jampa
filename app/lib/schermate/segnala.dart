@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../main.dart';
+import '../push.dart';
 
 const _motivi = [
   'Contenuto illegale o pericoloso',
@@ -79,7 +80,7 @@ Future<void> segnala(
   );
   if (ok != true) return;
   try {
-    await db.rpc(
+    final id = await db.rpc(
       'segnala',
       params: {
         'p_negozio': negozioId,
@@ -91,6 +92,7 @@ Future<void> segnala(
       },
     );
     avvisoGlobale('Segnalazione ricevuta: la esaminiamo. Grazie!');
+    await Push.avvisaSegnalazione(id);
   } catch (e) {
     if (context.mounted) avviso(context, e);
   }

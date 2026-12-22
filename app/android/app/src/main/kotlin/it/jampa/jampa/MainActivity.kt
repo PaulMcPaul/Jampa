@@ -79,7 +79,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Canale "Promozioni" per le notifiche push (suono e banner in alto).
+        // Canali delle notifiche push (suono e banner in alto).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val canale = NotificationChannel(
                 "promozioni",
@@ -87,8 +87,14 @@ class MainActivity : FlutterActivity() {
                 NotificationManager.IMPORTANCE_HIGH,
             )
             canale.description = "Le promozioni dei negozi vicino a te"
+            val segnalazioni = NotificationChannel(
+                "segnalazioni",
+                "Segnalazioni",
+                NotificationManager.IMPORTANCE_HIGH,
+            )
+            segnalazioni.description = "Solo per l'amministratore di Jampa"
             getSystemService(NotificationManager::class.java)
-                .createNotificationChannel(canale)
+                .createNotificationChannels(listOf(canale, segnalazioni))
         }
     }
 

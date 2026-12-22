@@ -21,6 +21,9 @@ SupabaseClient get db => Supabase.instance.client;
 /// Per mostrare avvisi anche fuori da una schermata (es. push arrivata).
 final messaggi = GlobalKey<ScaffoldMessengerState>();
 
+/// Per aprire una pagina toccando una notifica.
+final navigatore = GlobalKey<NavigatorState>();
+
 void avvisoGlobale(String testo) => messaggi.currentState?.showSnackBar(
   SnackBar(content: Text(testo), duration: const Duration(seconds: 6)),
 );
@@ -33,6 +36,7 @@ class JampaApp extends StatelessWidget {
     return MaterialApp(
       title: 'Jampa',
       scaffoldMessengerKey: messaggi,
+      navigatorKey: navigatore,
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(jampaBlu)),

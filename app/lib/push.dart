@@ -1,8 +1,10 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'main.dart';
+import 'schermate/accesso.dart';
 
 /// Notifiche push (Firebase Cloud Messaging), solo nell'app Android.
 ///
@@ -13,9 +15,14 @@ class Push {
 
   static bool _pronto = false;
   static bool _ascolto = false;
+  static bool _admin = false;
 
-  /// Cresce di 1 a ogni promozione arrivata: la lista promozioni si ricarica.
+  /// Cresce di 1 a ogni notifica arrivata: promozioni e segnalazioni si
+  /// ricaricano.
   static final arrivate = ValueNotifier<int>(0);
+
+  /// Toccata una notifica di segnalazione: l'area amministratore si apre lì.
+  static bool apriSegnalazioni = false;
 
   /// Da chiamare una volta all'avvio dell'app.
   static Future<void> inizializza() async {
@@ -23,14 +30,33 @@ class Push {
     try {
       await Firebase.initializeApp();
       _pronto = true;
+      FirebaseMessaging.onMessageOpenedApp.listen(_toccata);
+      // App chiusa, aperta toccando la notifica: si aspetta la homepage.
+      final m = await FirebaseMessaging.instance.getInitialMessage();
+      if (m != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _toccata(m));
+      }
     } catch (e) {
       debugPrint('Firebase non configurato, niente push: $e');
     }
   }
 
+  static void _toccata(RemoteMessage m) {
+    arrivate.value++;
+    final pagine = navigatore.currentState;
+    if (m.data['tipo'] != 'segnalazione' || pagine == null) return;
+    apriSegnalazioni = true;
+    pagine.popUntil((r) => r.isFirst);
+    pagine.push(
+      MaterialPageRoute(builder: (_) => const AccessoPage(ruolo: 'admin')),
+    );
+  }
+
   /// Chiede il permesso di mostrare notifiche e salva il token del telefono
   /// nelle preferenze dell'utente, così il server sa dove mandare le promozioni.
-  static Future<void> registra() async {
+  /// Con [admin] il telefono riceve invece le segnalazioni.
+  static Future<void> registra({bool admin = false}) async {
+    _admin = admin;
     if (!_pronto || db.auth.currentUser == null) return;
     final fm = FirebaseMessaging.instance;
     final permesso = await fm.requestPermission();
@@ -56,18 +82,24 @@ class Push {
         ].whereType<String>().where((s) => s.isNotEmpty).join(': '),
       );
     });
-    // Toccata la notifica con l'app in secondo piano.
-    FirebaseMessaging.onMessageOpenedApp.listen((_) => arrivate.value++);
   }
 
   /// All'uscita: il telefono non deve più ricevere le promozioni di questo account.
   static Future<void> cancella() async {
+    final admin = _admin;
+    _admin = false;
     if (!_pronto || db.auth.currentUser == null) return;
     try {
-      await db
-          .from('preferenze_utente')
-          .update({'token_push': null})
-          .eq('utente_id', db.auth.currentUser!.id);
+      if (admin) {
+        // ignore: deprecated_member_use
+        final token = await FirebaseMessaging.instance.getToken();
+        await db.rpc('togli_telefono_admin', params: {'p_token': token});
+      } else {
+        await db
+            .from('preferenze_utente')
+            .update({'token_push': null})
+            .eq('utente_id', db.auth.currentUser!.id);
+      }
       // ignore: deprecated_member_use
       await FirebaseMessaging.instance.deleteToken();
     } catch (e) {
@@ -79,12 +111,43 @@ class Push {
     final io = db.auth.currentUser;
     if (token == null || io == null) return;
     try {
+      if (_admin) {
+        await db.rpc('registra_telefono_admin', params: {'p_token': token});
+        return;
+      }
       await db
           .from('preferenze_utente')
           .update({'token_push': token})
           .eq('utente_id', io.id);
     } catch (e) {
       debugPrint('Token non salvato: $e');
+    }
+  }
+
+  /// Dopo una segnalazione: avvisa l'amministratore. Se non riesce, la
+  /// segnalazione resta comunque nel suo elenco.
+  static Future<void> avvisaSegnalazione(Object? id) async {
+    try {
+      await db.functions.invoke('invia-push', body: {'segnalazione': id});
+    } catch (e) {
+      debugPrint('Amministratore non avvisato: $e');
+    }
+  }
+
+  /// Mail standard da noreply@jampa.it a chi viene sospeso (tabella 'negozi' o
+  /// 'profili'). Restituisce false se non è partita.
+  static Future<bool> mailSospensione(String tabella, String id) async {
+    try {
+      final r = await db.functions.invoke(
+        'invia-push',
+        body: {
+          'sospensione': {'tabella': tabella, 'id': id},
+        },
+      );
+      return r.data is Map && r.data['inviata'] == true;
+    } catch (e) {
+      debugPrint('Mail non inviata: $e');
+      return false;
     }
   }
 

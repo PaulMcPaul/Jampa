@@ -54,11 +54,13 @@ Non serve e non va mai condivisa la chiave **secret / service_role**.
 - La posizione si cancella quando il cliente spegne «Ricevi notifiche» e comunque dopo 24 ore senza aggiornamenti.
 - I passaggi vicino ai negozi sono solo numeri per giorno e distanza (500 m, 1 km, 3 km): non si salva chi è passato.
 
-## Google Play (versione 1.6.0)
+## Google Play, segnalazioni e sospensioni (versione 1.6.1)
 
 - **Prima** di installare l'app o caricare il sito nuovi lancia `supabase/11_play_store.sql` nell'editor SQL: deve dire "tutto a posto". Senza, non si riesce a entrare.
 - Con l'app chiusa la posizione arriva circa ogni 15 minuti, solo se il cliente sceglie «Consenti sempre» (`PosizioneSfondo.kt`). La notifica fissa non c'è più: Google Play non la ammette per cercare i negozi vicini.
 - «Segnala» è nella pagina del negozio, sui prodotti e nelle promozioni; le segnalazioni si leggono in Accesso amministratore > Segnalazioni. «Blocca negozio» ferma le sue promozioni per quel cliente.
+- Ogni segnalazione manda una notifica ai telefoni su cui è entrato un amministratore (tabella `telefoni_admin`, funzione `invia-push` con "Verify JWT" spento). Le segnalazioni chiuse restano nello Storico per 24 mesi, anche se il negozio viene eliminato.
+- Sospendendo un negozio o un account si scrive il motivo: il negoziante lo legge nella sua pagina e riceve una mail da noreply@jampa.it. Servono i segreti `RESEND_API_KEY` ed `EMAIL_ASSISTENZA` (dove arrivano le risposte).
 - Termini d'uso in `app/web/termini/index.html` (https://jampa.it/termini), versione in `app/lib/config.dart` (`terminiVersione`): cambiandola, a tutti viene chiesto di accettarli di nuovo.
 - Pagina per eliminare l'account chiesta da Google: https://jampa.it/elimina-account.
 - File per Google Play: `flutter build appbundle --release` (con `android/key.properties` e la firma).

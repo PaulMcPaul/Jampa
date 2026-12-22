@@ -18,7 +18,8 @@ import 'posizione_negozio.dart';
 
 /// Colonne pubbliche del negozio (il saldo crediti si legge a parte).
 const _colonneNegozio =
-    'id, nome, titolare, email, telefono, categoria_id, indirizzo, comune, provincia, regione, lat, lng';
+    'id, nome, titolare, email, telefono, categoria_id, indirizzo, comune, provincia, regione, lat, lng, '
+    'sospeso, sospeso_il, motivo_sospensione';
 
 class NegoziantePage extends StatefulWidget {
   const NegoziantePage({super.key});
@@ -135,24 +136,96 @@ class _NegoziantePageState extends State<NegoziantePage> {
             ],
           ),
         ),
-        body: TabBarView(
+        body: _conAvviso(
+          TabBarView(
+            children: [
+              DatiNegozio(
+                key: ValueKey(_negozio),
+                negozio: _negozio!,
+                onSalvato: _carica,
+                fotoProfiloDi: db.auth.currentUser!.id,
+              ),
+              ProdottiNegozio(negozioId: id),
+              _NuovaPromozione(
+                negozio: _negozio!,
+                crediti: _crediti,
+                onInviata: _carica,
+              ),
+              CreditiNegozio(negozioId: id, crediti: _crediti),
+              StoricoPromozioni(negozioId: id),
+              PassaggiNegozio(negozioId: id),
+              _CassaQr(negozioId: id),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Negozio sospeso dall'amministratore: lo si legge in cima a ogni scheda.
+  Widget _conAvviso(Widget pagina) => _negozio!['sospeso'] != true
+      ? pagina
+      : Column(
           children: [
-            DatiNegozio(
-              key: ValueKey(_negozio),
-              negozio: _negozio!,
-              onSalvato: _carica,
-              fotoProfiloDi: db.auth.currentUser!.id,
+            AvvisoSospeso(negozio: _negozio!),
+            Expanded(child: pagina),
+          ],
+        );
+}
+
+/// Riquadro rosso «negozio sospeso», per il negoziante e per l'amministratore.
+class AvvisoSospeso extends StatelessWidget {
+  const AvvisoSospeso({super.key, required this.negozio, this.azione});
+  final Map<String, dynamic> negozio;
+
+  /// Solo per l'amministratore: scrivere al negoziante.
+  final Widget? azione;
+
+  @override
+  Widget build(BuildContext context) {
+    final il = DateTime.tryParse('${negozio['sospeso_il']}')?.toLocal();
+    final motivo = negozio['motivo_sospensione'] as String?;
+    final colori = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      color: colori.errorContainer,
+      // Con il testo ingrandito l'avviso scorre e non copre la pagina.
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.35,
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${azione == null ? 'Il tuo negozio' : 'Questo negozio'} è '
+              'sospeso${il == null ? '' : ' dal ${il.day}/${il.month}/${il.year}'} '
+              'e non è visibile ai clienti.',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: colori.onErrorContainer,
+              ),
             ),
-            ProdottiNegozio(negozioId: id),
-            _NuovaPromozione(
-              negozio: _negozio!,
-              crediti: _crediti,
-              onInviata: _carica,
-            ),
-            CreditiNegozio(negozioId: id, crediti: _crediti),
-            StoricoPromozioni(negozioId: id),
-            PassaggiNegozio(negozioId: id),
-            _CassaQr(negozioId: id),
+            if (motivo != null)
+              Text(
+                'Motivo: $motivo',
+                style: TextStyle(color: colori.onErrorContainer),
+              ),
+            if (azione != null)
+              azione!
+            else ...[
+              Text(
+                'Non puoi inviare promozioni né comprare crediti. Il saldo '
+                'resta. Se pensi che sia un errore, scrivi a Jampa: i contatti '
+                'e le regole sono negli articoli A1, A7 e C10 dei termini.',
+                style: TextStyle(color: colori.onErrorContainer),
+              ),
+              TextButton(
+                onPressed: () => apriTermini(context),
+                child: const Text('Leggi i termini d\'uso'),
+              ),
+            ],
           ],
         ),
       ),

@@ -37,7 +37,9 @@ quella segreta la incolli tu direttamente in Supabase.
 3. Cancella il codice di esempio e incolla tutto il contenuto di
    `supabase/functions/invia-push/index.ts`.
 4. Clicca **Deploy function** e aspetta il messaggio di conferma.
-   Lascia attivo "Verify JWT" (o "Enforce JWT"), se compare.
+   Dalla versione 1.6.1 spegni "Verify JWT" (o "Enforce JWT"): si può segnalare
+   un negozio anche senza account. Chi chiama per promozioni e sospensioni lo
+   controlla la funzione stessa.
 
 Fatto questo, ti preparo l'APK con il tuo `google-services.json`.
 

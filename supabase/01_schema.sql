@@ -684,6 +684,7 @@ grant update (tutte_categorie, notifiche, dalle, alle, token_push) on public.pre
 -- (la posizione si cambia solo con aggiorna_posizione)
 
 -- L'admin cambia crediti/ruoli/sospensioni con queste funzioni
+drop function if exists public.admin_sospendi(text, uuid, boolean, text);
 create or replace function public.admin_sospendi(p_tabella text, p_id uuid, p_sospeso boolean)
 returns void language plpgsql security definer set search_path = public as $$
 begin
@@ -1424,16 +1425,32 @@ $$;
 -- ---------------------------------------------------------------------
 create table if not exists public.segnalazioni (
   id uuid primary key default gen_random_uuid(),
-  negozio_id uuid not null references public.negozi (id) on delete cascade,
+  negozio_id uuid references public.negozi (id) on delete set null,
   prodotto_id uuid references public.prodotti (id) on delete set null,
   promozione_id uuid references public.promozioni (id) on delete set null,
   autore_id uuid references public.profili (id) on delete set null,
+  negozio_nome text,                -- restano nello storico anche se il
+  cosa text,                        -- negozio o il contenuto viene eliminato
   motivo text not null check (char_length(motivo) between 1 and 60),
   testo text check (char_length(testo) <= 500),
   email text check (char_length(email) <= 200),
   creata_il timestamptz not null default now(),
-  gestita_il timestamptz
+  push_inviata_il timestamptz,      -- notifica all'amministratore, una volta sola
+  gestita_il timestamptz,
+  esito text check (char_length(esito) <= 200)
 );
+-- Per chi aveva già lanciato la prima versione di questo file.
+alter table public.segnalazioni
+  add column if not exists negozio_nome text,
+  add column if not exists cosa text,
+  add column if not exists push_inviata_il timestamptz,
+  add column if not exists esito text check (char_length(esito) <= 200),
+  alter column negozio_id drop not null,
+  drop constraint if exists segnalazioni_negozio_id_fkey,
+  add constraint segnalazioni_negozio_id_fkey foreign key (negozio_id)
+    references public.negozi (id) on delete set null;
+drop function if exists public.segnala(uuid, text, text, text, uuid, uuid);
+drop function if exists public.admin_segnalazione_gestita(uuid, boolean);
 create index if not exists segnalazioni_negozio on public.segnalazioni (negozio_id, creata_il);
 alter table public.segnalazioni enable row level security;
 revoke all on public.segnalazioni from anon, authenticated;
@@ -1441,34 +1458,80 @@ grant select on public.segnalazioni to authenticated;
 drop policy if exists segnalazioni_admin on public.segnalazioni;
 create policy segnalazioni_admin on public.segnalazioni for select to authenticated using (public.is_admin());
 
+-- Restituisce il numero della segnalazione: l'app lo passa a invia-push, che
+-- avvisa l'amministratore.
 create or replace function public.segnala(p_negozio uuid, p_motivo text, p_testo text default null,
   p_email text default null, p_prodotto uuid default null, p_promozione uuid default null)
-returns void language plpgsql security definer set search_path = public as $$
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_nome text;
+  v_prodotto public.prodotti;
+  v_promo public.promozioni;
+  v_autore uuid;
+  v_id uuid;
 begin
-  if not exists (select 1 from public.negozi where id = p_negozio) then
-    raise exception 'Negozio non trovato';
-  end if;
+  select nome into v_nome from public.negozi where id = p_negozio;
+  if not found then raise exception 'Negozio non trovato'; end if;
   if coalesce(trim(p_motivo), '') = '' then raise exception 'Scegli un motivo'; end if;
   -- Freno agli abusi: al massimo 30 segnalazioni al giorno per negozio.
   if (select count(*) from public.segnalazioni
        where negozio_id = p_negozio and creata_il > now() - interval '1 day') >= 30 then
     raise exception 'Abbiamo già ricevuto molte segnalazioni su questo negozio: le stiamo guardando';
   end if;
-  insert into public.segnalazioni (negozio_id, prodotto_id, promozione_id, autore_id, motivo, testo, email)
-  values (p_negozio,
-          (select id from public.prodotti where id = p_prodotto and negozio_id = p_negozio),
-          (select id from public.promozioni where id = p_promozione and negozio_id = p_negozio),
-          (select id from public.profili where id = auth.uid()),
+  -- Lo storico si tiene 24 mesi dalla chiusura.
+  delete from public.segnalazioni where gestita_il < now() - interval '24 months';
+  select * into v_prodotto from public.prodotti where id = p_prodotto and negozio_id = p_negozio;
+  select * into v_promo from public.promozioni where id = p_promozione and negozio_id = p_negozio;
+  select id into v_autore from public.profili where id = auth.uid();
+  -- L'email si scrive solo per chi non ha un account: per gli altri si legge
+  -- dal profilo, così sparisce se la persona elimina l'account.
+  insert into public.segnalazioni (negozio_id, prodotto_id, promozione_id, autore_id, negozio_nome, cosa,
+                                   motivo, testo, email)
+  values (p_negozio, v_prodotto.id, v_promo.id, v_autore, v_nome,
+          case when v_promo.id is not null then 'Promozione: ' || v_promo.titolo
+               when v_prodotto.id is not null then 'Prodotto: ' || v_prodotto.nome end,
           left(trim(p_motivo), 60), left(nullif(trim(p_testo), ''), 500),
-          coalesce((select email from public.profili where id = auth.uid()), left(nullif(trim(p_email), ''), 200)));
+          case when v_autore is null then left(nullif(trim(p_email), ''), 200) end)
+  returning id into v_id;
+  return v_id;
 end $$;
 
-create or replace function public.admin_segnalazione_gestita(p_id uuid, p_gestita boolean)
+-- Con un esito la segnalazione passa nello storico; senza, torna da gestire.
+create or replace function public.admin_segnalazione_gestita(p_id uuid, p_esito text)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_admin() then raise exception 'Solo l''amministratore'; end if;
-  update public.segnalazioni set gestita_il = case when p_gestita then now() end where id = p_id;
+  update public.segnalazioni
+     set esito = left(nullif(trim(p_esito), ''), 200),
+         gestita_il = case when nullif(trim(p_esito), '') is not null then now() end
+   where id = p_id;
 end $$;
+
+-- Telefoni degli amministratori: ricevono una notifica per ogni segnalazione.
+create table if not exists public.telefoni_admin (
+  token text primary key check (char_length(token) <= 4096),
+  utente_id uuid not null references public.profili (id) on delete cascade,
+  creato_il timestamptz not null default now()
+);
+alter table public.telefoni_admin enable row level security;
+revoke all on public.telefoni_admin from anon, authenticated;
+
+create or replace function public.registra_telefono_admin(p_token text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Solo l''amministratore'; end if;
+  insert into public.telefoni_admin (token, utente_id) values (p_token, auth.uid())
+  on conflict (token) do update set utente_id = excluded.utente_id, creato_il = now();
+end $$;
+
+create or replace function public.togli_telefono_admin(p_token text)
+returns void language sql security definer set search_path = public as $$
+  delete from public.telefoni_admin where token = p_token and utente_id = auth.uid();
+$$;
+
+-- Li usa la funzione invia-push.
+grant select, update on public.segnalazioni to service_role;
+grant select, delete on public.telefoni_admin to service_role;
 
 -- ---------------------------------------------------------------------
 -- 4. Negozi bloccati: il cliente non riceve più le loro promozioni.
@@ -1512,17 +1575,62 @@ returns setof uuid language sql stable security definer set search_path = public
 $$;
 
 -- ---------------------------------------------------------------------
--- 5. Permessi
+-- 5. Sospensioni: motivo e data. Il negoziante li legge nella sua pagina.
+-- ---------------------------------------------------------------------
+alter table public.negozi add column if not exists motivo_sospensione text;
+alter table public.negozi add column if not exists sospeso_il timestamptz;
+alter table public.profili add column if not exists motivo_sospensione text;
+alter table public.profili add column if not exists sospeso_il timestamptz;
+grant select (motivo_sospensione, sospeso_il) on public.negozi to authenticated;
+
+drop function if exists public.admin_sospendi(text, uuid, boolean);
+create or replace function public.admin_sospendi(p_tabella text, p_id uuid, p_sospeso boolean,
+  p_motivo text default null)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Solo amministratore'; end if;
+  if p_tabella = 'negozi' then
+    update public.negozi
+       set sospeso = p_sospeso,
+           motivo_sospensione = case when p_sospeso then left(nullif(trim(p_motivo), ''), 500) end,
+           sospeso_il = case when p_sospeso then now() end
+     where id = p_id;
+  elsif p_tabella = 'profili' then
+    update public.profili
+       set sospeso = p_sospeso,
+           motivo_sospensione = case when p_sospeso then left(nullif(trim(p_motivo), ''), 500) end,
+           sospeso_il = case when p_sospeso then now() end
+     where id = p_id;
+  else raise exception 'Tabella non valida'; end if;
+end $$;
+
+-- Le promozioni già ricevute da un negozio sospeso non si vedono più.
+drop policy if exists ricevute on public.promozioni;
+create policy ricevute on public.promozioni for select to authenticated
+  using (public.ho_ricevuto(id)
+         and exists (select 1 from public.negozi n where n.id = negozio_id and not n.sospeso));
+-- Un negozio sospeso non si può eliminare e riaprire per aggirare la
+-- sospensione (chi vuole andarsene può sempre eliminare l'account).
+drop policy if exists elimina on public.negozi;
+create policy elimina on public.negozi for delete to authenticated
+  using (proprietario_id = auth.uid() and not sospeso);
+
+-- ---------------------------------------------------------------------
+-- 6. Permessi
 -- ---------------------------------------------------------------------
 revoke execute on function public._impronta(text), public.al_cambio_consenso(), public.nuovo_account(),
   public._salva_posizione(uuid, double precision, double precision, text, text, text),
   public._destinatari(public.negozi, public.modo_target, numeric, text, text, text, smallint)
   from public, anon, authenticated;
 revoke execute on function public.nuova_chiave_posizione(), public.togli_chiave_posizione(),
-  public.accetta_termini(text), public.admin_segnalazione_gestita(uuid, boolean),
+  public.accetta_termini(text), public.admin_segnalazione_gestita(uuid, text),
+  public.registra_telefono_admin(text), public.togli_telefono_admin(text),
+  public.admin_sospendi(text, uuid, boolean, text),
   public.aggiorna_posizione(double precision, double precision, text, text, text) from public, anon;
 grant execute on function public.nuova_chiave_posizione(), public.togli_chiave_posizione(),
-  public.accetta_termini(text), public.admin_segnalazione_gestita(uuid, boolean),
+  public.accetta_termini(text), public.admin_segnalazione_gestita(uuid, text),
+  public.registra_telefono_admin(text), public.togli_telefono_admin(text),
+  public.admin_sospendi(text, uuid, boolean, text),
   public.aggiorna_posizione(double precision, double precision, text, text, text) to authenticated;
 grant execute on function
   public.aggiorna_posizione_telefono(text, double precision, double precision, text, text, text),
@@ -1533,6 +1641,8 @@ select case when exists (select 1 from pg_proc where proname = 'aggiorna_posizio
              and exists (select 1 from pg_proc where proname = 'segnala')
              and exists (select 1 from information_schema.tables
                           where table_schema = 'public' and table_name = 'negozi_bloccati')
+             and exists (select 1 from information_schema.tables
+                          where table_schema = 'public' and table_name = 'telefoni_admin')
              and exists (select 1 from information_schema.columns
                           where table_name = 'profili' and column_name = 'termini_versione')
             then 'tutto a posto' else 'manca qualcosa' end as play_store;

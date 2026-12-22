@@ -111,8 +111,9 @@ class _RicevuteState extends State<_Ricevute> {
         .from('notifiche')
         .select(
           'id, stato, codice_qr, acquisto_il, creata_il, '
-          'promozioni(id, titolo, testo, sconto, foto, annullata, '
-          'negozi(id, nome, telefono, lat, lng))',
+          // inner: i negozi sospesi non si vedono, e nemmeno le loro promozioni
+          'promozioni!inner(id, titolo, testo, sconto, foto, annullata, '
+          'negozi!inner(id, nome, telefono, lat, lng))',
         )
         .eq('utente_id', db.auth.currentUser!.id)
         .order('creata_il', ascending: false);
