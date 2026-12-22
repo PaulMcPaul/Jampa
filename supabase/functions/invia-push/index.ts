@@ -2,9 +2,11 @@
 //
 // La chiama l'app del negoziante subito dopo invia_promozione, con
 // { "promozione": "<id>" }. Controlla che la promozione sia del negoziante
-// che chiama (o che chiami un amministratore), la segna come inviata (una
-// volta sola) e manda una push a ogni persona raggiunta che ha un telefono
-// registrato.
+// che chiama (o che chiami un amministratore) e manda una push, una volta sola,
+// a ogni persona raggiunta che ha un telefono registrato.
+//
+// La chiama anche il database (vedi supabase/12_promo_graduale.sql) con
+// { "in_attesa": true }, quando una promozione in corso raggiunge chi passa.
 //
 // La chiama anche chi usa il tasto «Segnala», con { "segnalazione": "<id>" }:
 // avvisa gli amministratori, una volta sola per segnalazione. Si può segnalare
@@ -182,6 +184,65 @@ async function avvisaAdmin(acc: AccountServizio, id: string): Promise<Response> 
   return risposta({ inviate })
 }
 
+type PushInAttesa = {
+  notifica: string
+  utente: string
+  token: string | null
+  promozione: string
+  titolo: string
+  testo: string | null
+  sconto: number | null
+  foto: string | null
+  negozio: string
+}
+
+/** Manda le push in attesa (di una promozione o di tutte). prendi_push() dà
+ *  ogni notifica una volta sola, anche se arrivano due richieste insieme. */
+async function mandaInAttesa(acc: AccountServizio, promozione?: string) {
+  let inviate = 0, fallite = 0, senzaTelefono = 0
+  const scaduti: string[] = []
+  while (true) {
+    const { data, error } = await admin.rpc('prendi_push', { p_promozione: promozione ?? null })
+    if (error) {
+      console.error('prendi_push', error)
+      break
+    }
+    const lista = (data ?? []) as PushInAttesa[]
+    if (!lista.length) break
+    const conTelefono = lista.filter((p) => p.token)
+    senzaTelefono += lista.length - conTelefono.length
+
+    for (let i = 0; i < conTelefono.length; i += 50) {
+      const gruppo = conTelefono.slice(i, i + 50)
+      const esiti = await Promise.all(gruppo.map((p) =>
+        mandaPush(
+          acc,
+          p.token!,
+          `${p.negozio}: ${p.titolo}`,
+          [p.sconto ? `-${p.sconto}%` : null, p.testo].filter(Boolean).join(' · ') ||
+            'Nuova promozione vicino a te',
+          { promozione_id: p.promozione, notifica_id: p.notifica },
+          // Foto della promozione (se c'è): compare grande nella notifica
+          { immagine: p.foto ? admin.storage.from('foto').getPublicUrl(p.foto).data.publicUrl : undefined },
+        ).catch((e) => {
+          console.error(e)
+          return 'errore' as const
+        })
+      ))
+      esiti.forEach((e, j) => {
+        if (e === 'ok') inviate++
+        else fallite++
+        if (e === 'token_scaduto') scaduti.push(gruppo[j].utente)
+      })
+    }
+  }
+  // Telefoni che non esistono più: togliamo il token, così non riproviamo.
+  if (scaduti.length) {
+    await admin.from('preferenze_utente').update({ token_push: null }).in('utente_id', scaduti)
+  }
+  return { inviate, fallite, senza_telefono: senzaTelefono }
+}
+
 /** Mail standard a chi viene sospeso. Solo per l'amministratore. */
 async function mailSospensione(req: Request, tabella: unknown, id: unknown): Promise<Response> {
   const chi = await chiChiama(req)
@@ -259,11 +320,13 @@ Deno.serve(async (req) => {
 
   let promozioneId: string | undefined
   let segnalazioneId: string | undefined
+  let inAttesa = false
   let sospensione: { tabella?: unknown; id?: unknown } | undefined
   try {
     const corpo = await req.json()
     promozioneId = corpo?.promozione
     segnalazioneId = corpo?.segnalazione
+    inAttesa = corpo?.in_attesa === true
     sospensione = corpo?.sospensione
   } catch (_) { /* corpo non valido */ }
 
@@ -280,6 +343,10 @@ Deno.serve(async (req) => {
 
   if (typeof segnalazioneId === 'string') return await avvisaAdmin(acc, segnalazioneId)
 
+  // Il database, quando qualcuno passa vicino a un negozio. Non serve sapere chi
+  // chiama: partono solo le push già decise dal database, una volta sola.
+  if (inAttesa) return risposta(await mandaInAttesa(acc))
+
   // Per le promozioni: chi chiama?
   const chi = await chiChiama(req)
   if (!chi) return risposta({ errore: 'Accesso richiesto' }, 401)
@@ -288,71 +355,15 @@ Deno.serve(async (req) => {
   // La promozione è di chi chiama?
   const { data: promo } = await admin
     .from('promozioni')
-    .select('id, titolo, testo, sconto, foto, annullata, push_inviata_il, negozi(nome, proprietario_id)')
+    .select('id, annullata, negozi(proprietario_id)')
     .eq('id', promozioneId)
     .maybeSingle()
   if (!promo) return risposta({ errore: 'Promozione non trovata' }, 404)
   // deno-lint-ignore no-explicit-any
-  const negozio = promo.negozi as any
-  if (negozio?.proprietario_id !== chi && !await eAdmin(chi)) {
+  if ((promo.negozi as any)?.proprietario_id !== chi && !await eAdmin(chi)) {
     return risposta({ errore: 'Promozione non tua' }, 403)
   }
   if (promo.annullata) return risposta({ errore: 'Promozione annullata' }, 409)
 
-  // Una volta sola: se due richieste arrivano insieme, passa solo la prima.
-  const { data: presa } = await admin
-    .from('promozioni')
-    .update({ push_inviata_il: new Date().toISOString() })
-    .eq('id', promo.id)
-    .is('push_inviata_il', null)
-    .select('id')
-  if (!presa?.length) return risposta({ inviate: 0, nota: 'Push già inviate' })
-
-  // A chi mandarla: le persone raggiunte che hanno un telefono registrato.
-  const { data: notifiche } = await admin
-    .from('notifiche').select('id, utente_id').eq('promozione_id', promo.id)
-  const perUtente = new Map((notifiche ?? []).map((n) => [n.utente_id as string, n.id as string]))
-  const utenti = [...perUtente.keys()]
-  const telefoni: { utente_id: string; token_push: string }[] = []
-  for (let i = 0; i < utenti.length; i += 200) {
-    const { data } = await admin
-      .from('preferenze_utente')
-      .select('utente_id, token_push')
-      .in('utente_id', utenti.slice(i, i + 200))
-      .not('token_push', 'is', null)
-    telefoni.push(...((data ?? []) as typeof telefoni))
-  }
-
-  const titolo = `${negozio?.nome ?? 'Jampa'}: ${promo.titolo}`
-  const testo = [promo.sconto ? `-${promo.sconto}%` : null, promo.testo]
-    .filter(Boolean).join(' · ') || 'Nuova promozione vicino a te'
-  // Foto della promozione (se c'è): compare grande nella notifica
-  const immagine = promo.foto
-    ? admin.storage.from('foto').getPublicUrl(promo.foto as string).data.publicUrl
-    : undefined
-
-  let inviate = 0, fallite = 0
-  const scaduti: string[] = []
-  for (let i = 0; i < telefoni.length; i += 50) {
-    const esiti = await Promise.all(telefoni.slice(i, i + 50).map((t) =>
-      mandaPush(acc, t.token_push, titolo, testo, {
-        promozione_id: promo.id,
-        notifica_id: perUtente.get(t.utente_id) ?? '',
-      }, { immagine }).catch((e) => {
-        console.error(e)
-        return 'errore' as const
-      })
-    ))
-    esiti.forEach((e, j) => {
-      if (e === 'ok') inviate++
-      else fallite++
-      if (e === 'token_scaduto') scaduti.push(telefoni[i + j].utente_id)
-    })
-  }
-  // Telefoni che non esistono più: togliamo il token, così non riproviamo.
-  if (scaduti.length) {
-    await admin.from('preferenze_utente').update({ token_push: null }).in('utente_id', scaduti)
-  }
-
-  return risposta({ inviate, fallite, senza_telefono: utenti.length - telefoni.length })
+  return risposta(await mandaInAttesa(acc, promo.id))
 })

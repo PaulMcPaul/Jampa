@@ -1,5 +1,5 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -820,13 +820,22 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
   String _modo = 'raggio';
   double _km = 1;
   int _giorni = 7; // durata della promozione
+
+  /// «A tempo»: arriva a chi passa entro [_kmPassa], fino a [_massimo]
+  /// notifiche o alla scadenza. Altrimenti «sul momento»: subito a tutti.
+  bool _aTempo = false;
+  double _kmPassa = 0.5;
+  late final _tetto = TextEditingController(
+    text: '${widget.crediti.clamp(1, 100)}',
+  );
+  int? get _massimo => int.tryParse(_tetto.text.trim());
   int? _raggiunti;
   int? _vicini;
 
   Map<String, dynamic> get _target => {
     'p_negozio': widget.negozio['id'],
-    'p_modo': _modo,
-    'p_raggio_km': _km,
+    'p_modo': _aTempo ? 'raggio' : _modo,
+    'p_raggio_km': _aTempo ? _kmPassa : _km,
     'p_comune': widget.negozio['comune'],
     'p_provincia': widget.negozio['provincia'],
     'p_regione': widget.negozio['regione'],
@@ -854,14 +863,52 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
     _anteprima();
   }
 
+  @override
+  void dispose() {
+    _titolo.dispose();
+    _testo.dispose();
+    _sconto.dispose();
+    _tetto.dispose();
+    super.dispose();
+  }
+
+  String _kmTesto(double km) => km < 1
+      ? '${(km * 1000).round()} m'
+      : '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
+
+  /// Perché non si può ancora inviare, o null se è tutto a posto.
+  String? get _manca {
+    final raggiunti = _raggiunti;
+    if (raggiunti == null) return 'Sto contando le persone in zona...';
+    if (_aTempo) {
+      final m = _massimo;
+      if (m == null || m < 1 || m > 10000) {
+        return 'Scrivi un numero massimo di notifiche tra 1 e 10000.';
+      }
+      if (m > widget.crediti) {
+        return 'Servono $m crediti e ne hai ${widget.crediti}: abbassa il '
+            'numero o compra crediti.';
+      }
+      return null;
+    }
+    if (raggiunti == 0) return 'Adesso non c\'è nessuno in zona.';
+    if (raggiunti > widget.crediti) {
+      return 'Servono $raggiunti crediti e ne hai ${widget.crediti}.';
+    }
+    return null;
+  }
+
   Future<void> _anteprima() async {
+    final chiesto = _target;
+    setState(() => _raggiunti = null);
     try {
-      final n = await db.rpc('anteprima_promozione', params: _target);
+      final n = await db.rpc('anteprima_promozione', params: chiesto);
       final v = await db.rpc(
         'persone_vicine',
         params: {'p_negozio': widget.negozio['id']},
       );
-      if (mounted) {
+      // Nel frattempo si è scelta un'altra zona: questo numero non vale più.
+      if (mounted && mapEquals(chiesto, _target)) {
         setState(() {
           _raggiunti = n as int;
           _vicini = v as int;
@@ -873,12 +920,19 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
   }
 
   Future<void> _invia() async {
+    final tetto = _aTempo ? _massimo : null;
+    final subito = tetto != null && _raggiunti! > tetto ? tetto : _raggiunti!;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         content: Text(
-          'Inviare «${_titolo.text}» a $_raggiunti persone per $_raggiunti crediti? '
-          'Vale fino al ${_giorno(_giorni)}.',
+          tetto == null
+              ? 'Inviare «${_titolo.text}» a $subito persone per $subito crediti? '
+                    'Vale fino al ${_giorno(_giorni)}.'
+              : 'Avviare «${_titolo.text}»? Parte subito verso $subito persone '
+                    'e poi verso chi passa, fino a $tetto notifiche o al '
+                    '${_giorno(_giorni)}.\n\nMettiamo da parte $tetto crediti: '
+                    'quelli non usati tornano alla scadenza.',
         ),
         actions: [
           TextButton(
@@ -908,13 +962,15 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
           'p_categoria': null,
           'p_foto': percorso,
           'p_scade_il': _fine(_giorni).toUtc().toIso8601String(),
+          'p_tetto': tetto,
         },
       );
       final push = await Push.inviaPromozione(id as String);
       if (mounted) {
         avviso(
           context,
-          'Promozione inviata a $_raggiunti persone'
+          '${tetto == null ? 'Promozione inviata' : 'Promozione avviata: inviata'}'
+          ' a $subito persone'
           '${push != null && push > 0 ? ' ($push notifiche sul telefono)' : ''}',
         );
       }
@@ -948,6 +1004,30 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
         Text(
           'Adesso ci sono $_vicini persone con Jampa entro 1 km dal negozio.',
         ),
+      const SizedBox(height: 12),
+      SegmentedButton<bool>(
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment(value: false, label: Text('Sul momento')),
+          ButtonSegment(value: true, label: Text('A tempo')),
+        ],
+        selected: {_aTempo},
+        onSelectionChanged: (s) {
+          setState(() => _aTempo = s.first);
+          _anteprima();
+        },
+      ),
+      const SizedBox(height: 8),
+      Text(
+        _aTempo
+            ? 'Arriva man mano a chi passa vicino al negozio, una volta a '
+                  'persona, finché finiscono le notifiche o i giorni. Il '
+                  'telefono manda la posizione ogni 15 minuti circa: chi passa '
+                  'in fretta può sfuggire.'
+            : 'Parte subito, una volta sola, verso tutti quelli che sono '
+                  'adesso nella zona che scegli.',
+        style: const TextStyle(color: Colors.black54),
+      ),
       TextField(
         controller: _titolo,
         decoration: const InputDecoration(labelText: 'Titolo'),
@@ -1017,21 +1097,55 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
         ],
       ),
       const SizedBox(height: 16),
-      SegmentedButton<String>(
-        showSelectedIcon: false, // sui telefoni «Raggio» andava a capo
-        segments: const [
-          ButtonSegment(value: 'raggio', label: Text('Raggio')),
-          ButtonSegment(value: 'comune', label: Text('Comune')),
-          ButtonSegment(value: 'provincia', label: Text('Provincia')),
-          ButtonSegment(value: 'regione', label: Text('Regione')),
-        ],
-        selected: {_modo},
-        onSelectionChanged: (s) {
-          setState(() => _modo = s.first);
-          _anteprima();
-        },
-      ),
-      if (_modo == 'raggio')
+      if (_aTempo) ...[
+        Text(
+          'Arriva a chi si trova o passa entro ${_kmTesto(_kmPassa)} dal '
+          'negozio.',
+        ),
+        Slider(
+          value: _kmPassa,
+          min: 0.2,
+          max: 3,
+          divisions: 28,
+          label: _kmTesto(_kmPassa),
+          onChanged: (v) => setState(() => _kmPassa = v),
+          onChangeEnd: (_) => _anteprima(),
+        ),
+      ] else
+        DropdownButtonFormField<String>(
+          initialValue: _modo,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'A chi la invii'),
+          items: [
+            const DropdownMenuItem(
+              value: 'raggio',
+              child: Text('Entro un raggio dal negozio'),
+            ),
+            DropdownMenuItem(
+              value: 'comune',
+              child: Text('Tutto il comune (${widget.negozio['comune']})'),
+            ),
+            DropdownMenuItem(
+              value: 'provincia',
+              child: Text(
+                'Tutta la provincia (${widget.negozio['provincia']})',
+              ),
+            ),
+            DropdownMenuItem(
+              value: 'regione',
+              child: Text('Tutta la regione (${widget.negozio['regione']})'),
+            ),
+            const DropdownMenuItem(
+              value: 'italia',
+              child: Text('Tutta Italia'),
+            ),
+          ],
+          onChanged: (v) {
+            setState(() => _modo = v ?? 'raggio');
+            _anteprima();
+          },
+        ),
+      if (!_aTempo && _modo == 'raggio')
         Slider(
           value: _km,
           min: 0.5,
@@ -1041,14 +1155,43 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
           onChanged: (v) => setState(() => _km = v),
           onChangeEnd: (_) => _anteprima(),
         ),
-      const SizedBox(height: 8),
+      if (_aTempo)
+        TextField(
+          controller: _tetto,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            labelText: 'Numero massimo di notifiche',
+            helperText:
+                'Una notifica costa un credito. I crediti si mettono da parte '
+                'adesso e quelli non usati tornano alla scadenza.',
+            helperMaxLines: 3,
+          ),
+        ),
+      const SizedBox(height: 12),
       Text(
-        'Persone raggiunte: ${_raggiunti ?? '...'} · Crediti disponibili: ${widget.crediti}',
+        'In zona adesso: ${_raggiunti ?? '...'} persone · '
+        'Crediti disponibili: ${widget.crediti}',
       ),
+      if (_manca != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            _manca!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ),
       const SizedBox(height: 16),
       FilledButton(
-        onPressed: (_raggiunti ?? 0) > 0 && !_invio ? _invia : null,
-        child: Text(_invio ? 'Invio in corso...' : 'Invia promozione'),
+        onPressed: _manca == null && !_invio ? _invia : null,
+        child: Text(
+          _invio
+              ? 'Invio in corso...'
+              : _aTempo
+              ? 'Avvia promozione'
+              : 'Invia promozione',
+        ),
       ),
     ],
   );
@@ -1102,7 +1245,7 @@ class _StoricoState extends State<StoricoPromozioni> {
       builder: (ctx) => AlertDialog(
         content: Text(
           'Annullare «${p['titolo']}»? I clienti non potranno più usare il QR. '
-          'I crediti spesi non tornano indietro.',
+          '${_inCorso(p) ? 'L\'invio si ferma e i crediti non usati (${p['costo'] - _usati(p)}) tornano nel saldo.' : 'I crediti spesi non tornano indietro.'}',
         ),
         actions: [
           TextButton(
@@ -1166,10 +1309,20 @@ class _StoricoState extends State<StoricoPromozioni> {
   bool _scaduta(Map<String, dynamic> p) =>
       !DateTime.parse(p['scade_il']).isAfter(DateTime.now());
 
+  /// Continua ad arrivare a chi passa.
+  bool _inCorso(Map<String, dynamic> p) =>
+      p['tetto'] != null && p['chiusa_il'] == null;
+
+  /// Crediti già spesi: finché è in corso, «costo» sono quelli messi da parte.
+  int _usati(Map<String, dynamic> p) => _inCorso(p)
+      ? (p['raggiunti'] as int) * ((p['costo'] as int) ~/ (p['tetto'] as int))
+      : p['costo'] as int;
+
   String _dove(Map<String, dynamic> p) => switch (p['modo']) {
     'raggio' => 'entro ${p['raggio_km']} km',
     'comune' => 'nel comune',
     'provincia' => 'in provincia',
+    'italia' => 'in tutta Italia',
     _ => 'in regione',
   };
 
@@ -1231,8 +1384,12 @@ class _StoricoState extends State<StoricoPromozioni> {
                           ),
                           subtitle: Text(
                             '${_data(p['creata_il'])} · ${_dove(p)} · '
-                            '${p['costo']} crediti'
-                            '${p['annullata'] == true ? ' · ANNULLATA' : ''}'
+                            '${_usati(p)} crediti'
+                            '${p['annullata'] == true
+                                ? ' · ANNULLATA'
+                                : _inCorso(p)
+                                ? ' · IN CORSO'
+                                : ''}'
                             '\n${_scaduta(p) ? 'Scaduta il' : 'Valida fino al'} '
                             '${_data(p['scade_il']).split(' ').first}'
                             '${(p['testo'] ?? '') != '' ? '\n${p['testo']}' : ''}',
@@ -1243,7 +1400,11 @@ class _StoricoState extends State<StoricoPromozioni> {
                           padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
                           child: Row(
                             children: [
-                              _numero('${p['raggiunti']}', 'raggiunti'),
+                              _numero(
+                                '${p['raggiunti']}'
+                                    '${p['tetto'] != null ? '/${p['tetto']}' : ''}',
+                                'raggiunti',
+                              ),
                               _numero(
                                 '${p['aperte']}'
                                     '${(p['raggiunti'] as int) > 0 ? ' (${((p['aperte'] as int) * 100 / (p['raggiunti'] as int)).round()}%)' : ''}',
