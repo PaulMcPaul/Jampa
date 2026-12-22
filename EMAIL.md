@@ -6,38 +6,50 @@ Il servizio email incluso in Supabase scrive solo ai membri del tuo progetto, qu
 Segui i passi in ordine. La conferma si accende per ultima: se la accendi prima, chi si registra resta bloccato.
 Le password le scrivi solo in Supabase, mai in chat.
 
-## Strada A: Gmail dedicata (gratis, senza dominio)
-Limite di Gmail: circa 500 mail al giorno.
+## Mittente: noreply@jampa.it con Resend
+Le mail partono da `noreply@jampa.it` tramite Resend, gratis fino a 100 mail al giorno e 3.000 al mese. Il dominio jampa.it è su OVHcloud.
 
-1. Crea una Gmail nuova solo per Jampa. Non usare quella personale.
-2. In quell'account attiva la **verifica in due passaggi**: https://myaccount.google.com/security
-3. Apri https://myaccount.google.com/apppasswords, scrivi "Jampa" e premi **Crea**. Google mostra 16 lettere: è la "password per le app". Copiala.
-4. Vai al capitolo "In Supabase" con questi dati:
-   - Host: `smtp.gmail.com`
-   - Port: `465`
-   - Username: l'indirizzo Gmail nuovo
-   - Password: le 16 lettere, senza spazi
-   - Sender email: lo stesso indirizzo Gmail
+### 1. Resend
+1. Crea un account su https://resend.com
+2. Apri https://resend.com/domains, premi **Add domain** e scrivi `jampa.it`. Come regione scegli quella europea (Ireland, eu-west-1).
+3. Resend mostra una tabella di righe DNS. Lascia la pagina aperta.
 
-## Strada B: dominio tuo + Resend (consigliata per il lancio)
-Resend gratis: 100 mail al giorno, 3.000 al mese. Senza dominio scrive solo a te.
+### 2. DNS su OVHcloud
+Se il dominio è appena stato comprato, può servire un po' perché OVHcloud lo attivi e compaia la zona DNS.
 
-1. Registra il dominio (per esempio da Aruba, Register.it o OVHcloud). Il sito ti dice subito se il nome è libero.
-2. Crea un account su https://resend.com, poi **Domains > Add domain** e scrivi il dominio.
-3. Resend mostra alcune righe DNS: copiale nel pannello DNS di chi ti ha venduto il dominio e aspetta che risulti "Verified".
-4. In Resend: **API Keys > Create API key**, permesso "Sending access". Copiala.
-5. Vai al capitolo "In Supabase" con questi dati:
+1. Nello Spazio Cliente OVHcloud apri **Web Cloud > Domini > jampa.it** e poi la scheda **Zona DNS**.
+2. Premi **Aggiungi una voce** e crea queste tre righe. I valori copiali da Resend: quelli qui sotto servono solo per riconoscerli.
+
+| Tipo | Sottodominio | Destinazione | Priorità |
+|---|---|---|---|
+| MX | `send` | simile a `feedback-smtp.eu-west-1.amazonses.com.` | `10` |
+| TXT | `send` | simile a `v=spf1 include:amazonses.com ~all` | |
+| TXT | `resend._domainkey` | testo lungo che inizia con `p=` | |
+
+Attenzione:
+- Nel campo **Sottodominio** scrivi solo la parte prima di `.jampa.it`: OVHcloud aggiunge il resto da solo.
+- La destinazione della riga MX deve finire con un punto. Se Resend non lo mette, aggiungilo tu.
+- Non cancellare le righe che trovi già. Se Resend propone anche una riga per ricevere posta (Receiving), saltala.
+- Se Resend propone una riga `_dmarc`, è facoltativa ma utile: TXT, sottodominio `_dmarc`, destinazione `v=DMARC1; p=none;`
+
+3. Torna su Resend e premi **Verify DNS records**. Quando il dominio risulta **Verified** puoi andare avanti. Di solito basta poco, ma possono volerci fino a 24 ore.
+
+### 3. Chiave
+In https://resend.com/api-keys premi **Create API key**, nome `Supabase`, permesso **Sending access**. Copiala: si vede una volta sola e va incollata solo in Supabase.
+
+## In Supabase
+1. **Indirizzo del sito**: https://supabase.com/dashboard/project/kfvcgajuvbuzcmzjwdll/auth/url-configuration
+   In **Site URL** metti l'indirizzo del sito su Netlify (https://....netlify.app) e salva. Quando il sito passerà su jampa.it, andrà cambiato anche qui. È la pagina che si apre dopo il clic nella mail.
+2. **Mittente**: https://supabase.com/dashboard/project/kfvcgajuvbuzcmzjwdll/auth/smtp
+   Accendi **Enable custom SMTP** e scrivi:
+   - Sender email: `noreply@jampa.it`
+   - Sender name: `Jampa`
    - Host: `smtp.resend.com`
    - Port: `465`
    - Username: `resend`
-   - Password: la API key
-   - Sender email: `noreply@iltuodominio.it`
+   - Password: la chiave di Resend
 
-## In Supabase (per tutte e due le strade)
-1. **Indirizzo del sito**: https://supabase.com/dashboard/project/kfvcgajuvbuzcmzjwdll/auth/url-configuration
-   In **Site URL** metti l'indirizzo del sito su Netlify (https://....netlify.app) e salva. È la pagina che si apre dopo il clic nella mail.
-2. **Mittente**: https://supabase.com/dashboard/project/kfvcgajuvbuzcmzjwdll/auth/smtp
-   Accendi **Enable custom SMTP**, inserisci i dati della strada scelta, **Sender name**: `Jampa`. Salva.
+   Salva.
 3. **Testo della mail**: https://supabase.com/dashboard/project/kfvcgajuvbuzcmzjwdll/auth/templates
    Apri **Confirm sign up** e incolla oggetto e testo della "Mail 1" qui sotto. Salva.
    Apri **Reset password** e incolla oggetto e testo della "Mail 2". Salva. Senza questo passo "Password dimenticata" non funziona, perché l'app chiede il codice che c'è in questa mail.
