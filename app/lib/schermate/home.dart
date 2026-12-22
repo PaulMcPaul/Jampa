@@ -68,8 +68,18 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final largo = schermoLargo(context);
+    final altezzaLogo = largo ? 120.0 : 96.0;
     return Scaffold(
-      appBar: AppBar(title: Image.asset('assets/logo-jampa.jpg', height: 40)),
+      appBar: AppBar(
+        toolbarHeight: altezzaLogo + 24,
+        title: Image.asset(
+          'assets/logo-jampa.png',
+          height: altezzaLogo,
+          filterQuality: FilterQuality.medium,
+          semanticLabel: 'Jampa. Make your business, JUMP!',
+        ),
+      ),
       body: SafeArea(
         child: Column(
           children: [
@@ -88,8 +98,9 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
                     ),
-                    SizedBox(
-                      height: 250,
+                    Container(
+                      constraints: const BoxConstraints(maxWidth: 800),
+                      height: largo ? 460 : 250,
                       child: _carosello.isEmpty
                           ? const Center(
                               child: Text('Presto qui i prodotti dei negozi'),

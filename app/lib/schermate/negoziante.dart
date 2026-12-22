@@ -7,11 +7,13 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show FileObject;
 
 import '../main.dart';
+import '../privacy.dart';
 import '../push.dart';
 import 'accesso.dart';
 import 'crediti.dart';
 import 'foto.dart';
 import 'negozio.dart';
+import 'passaggi.dart';
 import 'posizione_negozio.dart';
 
 /// Colonne pubbliche del negozio (il saldo crediti si legge a parte).
@@ -101,20 +103,21 @@ class _NegoziantePageState extends State<NegoziantePage> {
       return Scaffold(
         appBar: AppBar(
           title: const Text('Apri il tuo negozio'),
-          actions: const [EsciButton()],
+          actions: const [PrivacyButton(), EsciButton()],
         ),
         body: _NuovoNegozio(onCreato: _carica),
       );
     }
     final id = _negozio!['id'] as String;
     return DefaultTabController(
-      length: 6,
+      length: 7,
       initialIndex: _apriCrediti ? 3 : 0,
       child: Scaffold(
         appBar: AppBar(
           title: Text(_negozio!['nome']),
           actions: [
             Center(child: Text('$_crediti crediti  ')),
+            const PrivacyButton(),
             const EsciButton(),
           ],
           bottom: const TabBar(
@@ -127,6 +130,7 @@ class _NegoziantePageState extends State<NegoziantePage> {
               Tab(text: 'Promozione'),
               Tab(text: 'Crediti'),
               Tab(text: 'Storico'),
+              Tab(text: 'Passaggi'),
               Tab(text: 'Cassa QR'),
             ],
           ),
@@ -147,6 +151,7 @@ class _NegoziantePageState extends State<NegoziantePage> {
             ),
             CreditiNegozio(negozioId: id, crediti: _crediti),
             StoricoPromozioni(negozioId: id),
+            PassaggiNegozio(negozioId: id),
             _CassaQr(negozioId: id),
           ],
         ),
