@@ -18,19 +18,19 @@ Le mail partono da `noreply@jampa.it` tramite Resend, gratis fino a 100 mail al 
 Se il dominio è appena stato comprato, può servire un po' perché OVHcloud lo attivi e compaia la zona DNS.
 
 1. Nello Spazio Cliente OVHcloud apri **Web Cloud > Domini > jampa.it** e poi la scheda **Zona DNS**.
-2. Premi **Aggiungi una voce** e crea queste tre righe. I valori copiali da Resend: quelli qui sotto servono solo per riconoscerli.
+2. Premi **Aggiungi una voce** e crea queste righe. I valori copiali da Resend con il tasto copia, perché sulla pagina sono accorciati con `[...]`: quelli qui sotto servono solo per riconoscerli.
 
-| Tipo | Sottodominio | Destinazione | Priorità |
-|---|---|---|---|
-| MX | `send` | simile a `feedback-smtp.eu-west-1.amazonses.com.` | `10` |
-| TXT | `send` | simile a `v=spf1 include:amazonses.com ~all` | |
-| TXT | `resend._domainkey` | testo lungo che inizia con `p=` | |
+| Tipo | Sottodominio | Destinazione |
+|---|---|---|
+| TXT | `resend._domainkey` | testo lungo che inizia con `p=` |
+| CNAME | `rsend` | inizia con `rsend-eu` e finisce con `mta.net.` |
+| CNAME | `send` | inizia con `send.for` e finisce con `mta.net.` |
+| TXT | `_dmarc` | `v=DMARC1; p=none;` (consigliata) |
 
 Attenzione:
 - Nel campo **Sottodominio** scrivi solo la parte prima di `.jampa.it`: OVHcloud aggiunge il resto da solo.
-- La destinazione della riga MX deve finire con un punto. Se Resend non lo mette, aggiungilo tu.
+- La destinazione delle due righe CNAME deve finire con un punto (`...mta.net.`). Resend non lo mostra: aggiungilo tu, altrimenti OVHcloud ci attacca in fondo jampa.it e la verifica non riesce.
 - Non cancellare le righe che trovi già. Se Resend propone anche una riga per ricevere posta (Receiving), saltala.
-- Se Resend propone una riga `_dmarc`, è facoltativa ma utile: TXT, sottodominio `_dmarc`, destinazione `v=DMARC1; p=none;`
 
 3. Torna su Resend e premi **Verify DNS records**. Quando il dominio risulta **Verified** puoi andare avanti. Di solito basta poco, ma possono volerci fino a 24 ore.
 
