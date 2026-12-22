@@ -9,6 +9,7 @@
 - `supabase/07_admin.sql`: pannello amministratore completo (crediti e punti a valore libero, elenchi, eliminazione account, foto). Già dentro `01_schema.sql`.
 - `supabase/08_pagamenti.sql`, `supabase/functions/crea-pagamento/` e `supabase/functions/stripe-webhook/`: pagamento dei crediti con Stripe. Passi da fare in `PAGAMENTI.md`. Lo SQL è già dentro `01_schema.sql`.
 - `supabase/09_permessi_server.sql`: permessi per le funzioni del server. Già dentro `01_schema.sql`.
+- `EMAIL.md`: mail di conferma account e password dimenticata, passi da fare in Supabase.
 - APK e versione web non sono nel repository: si compilano da `app/` (vedi `app/README.md`).
 - `app/`: l'app Flutter (Android + browser). Istruzioni in `app/README.md`.
 

@@ -66,11 +66,30 @@ class _ChiaveMancante extends StatelessWidget {
   );
 }
 
+/// Gli errori di accesso arrivano da Supabase in inglese: qui i più comuni.
+String erroreAccesso(AuthException e) => switch (e.code) {
+  'invalid_credentials' => 'Email o password sbagliate.',
+  'email_not_confirmed' =>
+    'Devi prima confermare l\'email: apri il link nella mail di Jampa.',
+  'user_already_exists' ||
+  'email_exists' => 'Questa email è già registrata: entra.',
+  'otp_expired' => 'Codice sbagliato o scaduto. Fattene mandare un altro.',
+  'same_password' => 'La nuova password è uguale a quella vecchia.',
+  'weak_password' => 'Password troppo debole: scegline una più lunga.',
+  'over_email_send_rate_limit' ||
+  'over_request_rate_limit' => 'Troppe richieste: aspetta un po\' e riprova.',
+  'email_address_invalid' => 'Email non valida',
+  'email_address_not_authorized' =>
+    'Non riusciamo a mandare mail a questo indirizzo. Scrivi all\'assistenza '
+        'Jampa.',
+  _ => e.message,
+};
+
 /// Mostra un messaggio in basso (anche gli errori del database, già in italiano).
 void avviso(BuildContext context, Object messaggio) {
   var testo = messaggio.toString();
   if (messaggio is PostgrestException) testo = messaggio.message;
-  if (messaggio is AuthException) testo = messaggio.message;
+  if (messaggio is AuthException) testo = erroreAccesso(messaggio);
   // Solo l'ultimo messaggio: quelli vecchi in coda confondono.
   ScaffoldMessenger.of(context)
     ..clearSnackBars()
