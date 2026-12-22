@@ -29,11 +29,11 @@ void main() {
     expect(await adattamento(t, 1900), BoxFit.contain);
   });
 
-  testWidgets('sul telefono la foto riempie il riquadro', (t) async {
-    expect(await adattamento(t, 400), BoxFit.cover);
+  testWidgets('anche sul telefono la foto si vede intera', (t) async {
+    expect(await adattamento(t, 400), BoxFit.contain);
   });
 
-  testWidgets('le miniature restano piene anche sul computer', (t) async {
-    expect(await adattamento(t, 1900, larghezza: 56), BoxFit.cover);
+  testWidgets('anche le miniature sono intere', (t) async {
+    expect(await adattamento(t, 400, larghezza: 56), BoxFit.contain);
   });
 }
