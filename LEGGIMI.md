@@ -49,7 +49,7 @@ Non serve e non va mai condivisa la chiave **secret / service_role**.
 ## Privacy e passaggi (versione 1.5.0)
 
 - Lancia `supabase/10_privacy_passaggi.sql` nell'editor SQL (è anche dentro `01_schema.sql`): deve dire "tutto a posto".
-- Età minima e versione dell'informativa sono in `app/lib/config.dart` (`etaMinimaClienti`, `etaMinimaNegozianti`, `informativaVersione`). Cambiando la versione, a tutti viene chiesto di accettarla di nuovo.
+- Età minima e versione dell'informativa sono in `app/lib/config.dart` (`etaMinima`, 18 anni per tutti dalla 1.6.1, e `informativaVersione`). Cambiando la versione, a tutti viene chiesto di accettarla di nuovo.
 - L'informativa del sito sta in `app/web/privacy/index.html` e si apre su https://jampa.it/privacy. È provvisoria: i dati del titolare sono ancora xxx.
 - La posizione si cancella quando il cliente spegne «Ricevi notifiche» e comunque dopo 24 ore senza aggiornamenti.
 - I passaggi vicino ai negozi sono solo numeri per giorno e distanza (500 m, 1 km, 3 km): non si salva chi è passato.

@@ -33,9 +33,6 @@ class _AccessoPageState extends State<AccessoPage> {
   bool _articoli = false; // articoli approvati a parte, solo negozianti
   bool _promozioni = false; // consenso facoltativo, solo clienti
 
-  int get _eta =>
-      widget.ruolo == 'negoziante' ? etaMinimaNegozianti : etaMinimaClienti;
-
   @override
   void initState() {
     super.initState();
@@ -55,7 +52,7 @@ class _AccessoPageState extends State<AccessoPage> {
       return 'Le due password non sono uguali: riscrivile';
     }
     if (!_accetto) {
-      return 'Per registrarti conferma di avere almeno $_eta anni e di aver '
+      return 'Per registrarti conferma di avere almeno $etaMinima anni e di aver '
           'letto l\'informativa privacy';
     }
     if (!_termini || (widget.ruolo == 'negoziante' && !_articoli)) {
@@ -148,6 +145,8 @@ class _AccessoPageState extends State<AccessoPage> {
     );
     if (!mounted) return;
     if (!accettata) {
+      // Dalla richiesta si può anche eliminare l'account: allora è già uscito.
+      if (db.auth.currentUser == null) return;
       await Posizione.ferma();
       await Push.cancella();
       await db.auth.signOut();
@@ -221,11 +220,11 @@ class _AccessoPageState extends State<AccessoPage> {
               onChanged: (v) => setState(() => _accetto = v == true),
               title: Text(
                 widget.ruolo == 'negoziante'
-                    ? 'Ho almeno $_eta anni, agisco per conto del negozio e '
+                    ? 'Ho almeno $etaMinima anni, agisco per conto del negozio e '
                           'ho letto l\'informativa privacy. Nome, indirizzo, '
                           'telefono e foto del negozio saranno visibili a '
                           'tutti gli utenti di Jampa.'
-                    : 'Ho almeno $_eta anni e ho letto l\'informativa privacy',
+                    : 'Ho almeno $etaMinima anni e ho letto l\'informativa privacy',
               ),
             ),
             CheckboxListTile(

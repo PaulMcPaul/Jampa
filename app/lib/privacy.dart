@@ -130,7 +130,6 @@ Future<bool> controllaDocumenti(
   final serveTermini = termini != terminiVersione;
   if (ruolo == 'admin' || (!serveInformativa && !serveTermini)) return true;
   final negoziante = ruolo == 'negoziante';
-  final eta = negoziante ? etaMinimaNegozianti : etaMinimaClienti;
   var letta = !serveInformativa;
   var accettati = !serveTermini;
   var articoli = !serveTermini || !negoziante;
@@ -159,12 +158,18 @@ Future<bool> controllaDocumenti(
                   'e conferma.',
                 ),
                 if (serveInformativa) ...[
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Jampa ora è riservata a chi ha almeno $etaMinima anni. '
+                    'Se non li hai, non puoi più usarla: puoi eliminare '
+                    'l\'account qui sotto.',
+                  ),
                   TextButton(
                     onPressed: () => apriInformativa(ctx),
                     child: const Text('Leggi l\'informativa privacy'),
                   ),
                   casella(
-                    'Ho almeno $eta anni e ho letto l\'informativa privacy',
+                    'Ho almeno $etaMinima anni e ho letto l\'informativa privacy',
                     letta,
                     (v) => letta = v,
                   ),
@@ -182,6 +187,12 @@ Future<bool> controllaDocumenti(
                   if (negoziante)
                     casella(articoliNegozianti, articoli, (v) => articoli = v),
                 ],
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).push(
+                    MaterialPageRoute(builder: (_) => const PrivacyPage()),
+                  ),
+                  child: const Text('Non accetto: elimina l\'account'),
+                ),
               ],
             ),
           ),
