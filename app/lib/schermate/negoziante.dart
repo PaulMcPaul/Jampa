@@ -909,6 +909,7 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
       ),
       const SizedBox(height: 16),
       SegmentedButton<String>(
+        showSelectedIcon: false, // sui telefoni «Raggio» andava a capo
         segments: const [
           ButtonSegment(value: 'raggio', label: Text('Raggio')),
           ButtonSegment(value: 'comune', label: Text('Comune')),
