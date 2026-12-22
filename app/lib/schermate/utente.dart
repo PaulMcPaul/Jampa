@@ -292,13 +292,19 @@ class _Punti extends StatelessWidget {
             '1 punto quando apri una notifica (max 5 al giorno), 10 quando compri con il QR.',
           ),
           const SizedBox(height: 24),
+          if (premi.isNotEmpty) ...[
+            const Text(
+              'Premi',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const Text('In arrivo, non ancora richiedibili'),
+          ],
+          // Sempre con il lucchetto: i premi non si possono ancora ritirare.
           for (final p in premi)
             ListTile(
               title: Text(p['nome']),
               trailing: Text('${p['punti']} punti'),
-              leading: Icon(
-                saldo >= p['punti'] ? Icons.card_giftcard : Icons.lock_outline,
-              ),
+              leading: const Icon(Icons.lock_outline),
             ),
         ],
       );
