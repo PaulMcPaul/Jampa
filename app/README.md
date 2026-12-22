@@ -11,6 +11,7 @@ Una sola app per Android e browser, collegata a Supabase.
 ## Cosa c'è
 - `lib/schermate/home.dart`: homepage con carosello (sponsorizzati + ultimi prodotti).
 - `lib/schermate/accesso.dart`: entra / registrati come negoziante o utente.
+- `lib/schermate/password.dart`: password dimenticata, con codice via mail (vedi `EMAIL.md`).
 - `lib/schermate/negoziante.dart`: apri il negozio, prodotti con foto, invio promozioni con anteprima delle persone raggiunte, cassa con scanner QR.
 - `lib/schermate/crediti.dart`: saldo, movimenti e acquisto dei crediti con Stripe (si compra solo dal sito, vedi `PAGAMENTI.md`).
 - `lib/schermate/utente.dart`: promozioni ricevute con QR, "Portami al negozio" su Google Maps, punti e premi, preferenze.

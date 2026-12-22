@@ -5,6 +5,7 @@ import '../posizione.dart';
 import '../push.dart';
 import 'admin.dart';
 import 'negoziante.dart';
+import 'password.dart';
 import 'utente.dart';
 
 /// Entra o registrati. Il ruolo scelto va al database alla registrazione
@@ -87,6 +88,21 @@ class _AccessoPageState extends State<AccessoPage> {
     }
   }
 
+  /// Nuova password con il codice via mail, poi entra direttamente.
+  Future<void> _dimenticata() async {
+    final cambiata = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PasswordDimenticataPage(email: _email.text.trim()),
+      ),
+    );
+    if (cambiata != true || !mounted) return;
+    try {
+      await _entra();
+    } catch (e) {
+      if (mounted) avviso(context, e);
+    }
+  }
+
   /// Apre la pagina giusta in base al ruolo salvato nel database.
   Future<void> _entra() async {
     final profilo = await db
@@ -166,6 +182,11 @@ class _AccessoPageState extends State<AccessoPage> {
             onPressed: _attendi ? null : _invia,
             child: Text(_registrazione ? 'Crea account' : 'Entra'),
           ),
+          if (!_registrazione)
+            TextButton(
+              onPressed: _attendi ? null : _dimenticata,
+              child: const Text('Password dimenticata?'),
+            ),
           if (widget.ruolo != 'admin')
             TextButton(
               onPressed: () => setState(() => _registrazione = !_registrazione),
