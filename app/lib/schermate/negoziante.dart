@@ -819,6 +819,7 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
   bool _invio = false;
   String _modo = 'raggio';
   double _km = 1;
+  int _giorni = 7; // durata della promozione
   int? _raggiunti;
   int? _vicini;
 
@@ -830,6 +831,22 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
     'p_provincia': widget.negozio['provincia'],
     'p_regione': widget.negozio['regione'],
   };
+
+  /// Fine dell'ultimo giorno di validità.
+  DateTime _fine(int giorni) {
+    final o = DateTime.now();
+    return DateTime(o.year, o.month, o.day + giorni, 23, 59, 59);
+  }
+
+  String _giorno(int giorni) {
+    final d = _fine(giorni);
+    final data = '${d.day}/${d.month}/${d.year}';
+    return switch (giorni) {
+      0 => '$data (solo oggi)',
+      1 => '$data (domani)',
+      _ => '$data ($giorni giorni)',
+    };
+  }
 
   @override
   void initState() {
@@ -860,7 +877,8 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
       context: context,
       builder: (ctx) => AlertDialog(
         content: Text(
-          'Inviare «${_titolo.text}» a $_raggiunti persone per $_raggiunti crediti?',
+          'Inviare «${_titolo.text}» a $_raggiunti persone per $_raggiunti crediti? '
+          'Vale fino al ${_giorno(_giorni)}.',
         ),
         actions: [
           TextButton(
@@ -889,6 +907,7 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
           'p_prodotto': null,
           'p_categoria': null,
           'p_foto': percorso,
+          'p_scade_il': _fine(_giorni).toUtc().toIso8601String(),
         },
       );
       final push = await Push.inviaPromozione(id as String);
@@ -902,7 +921,10 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
       _titolo.clear();
       _testo.clear();
       _sconto.clear();
-      setState(() => _foto = null);
+      setState(() {
+        _foto = null;
+        _giorni = 7;
+      });
       widget.onInviata();
     } catch (e) {
       // Promozione non partita: la foto appena caricata non serve più
@@ -938,6 +960,20 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
         controller: _sconto,
         keyboardType: TextInputType.number,
         decoration: const InputDecoration(labelText: 'Sconto % (facoltativo)'),
+      ),
+      DropdownButtonFormField<int>(
+        key: ValueKey(_giorni),
+        initialValue: _giorni,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          labelText: 'Valida fino al',
+          helperText: 'Dopo questa data il codice QR non funziona più',
+        ),
+        items: [
+          for (final g in const [0, 1, 2, 3, 5, 7, 10, 14, 30, 60, 90])
+            DropdownMenuItem(value: g, child: Text(_giorno(g))),
+        ],
+        onChanged: (v) => setState(() => _giorni = v ?? 7),
       ),
       const SizedBox(height: 12),
       Row(
@@ -1127,6 +1163,9 @@ class _StoricoState extends State<StoricoPromozioni> {
     return '${due(d.day)}/${due(d.month)}/${d.year} ${due(d.hour)}:${due(d.minute)}';
   }
 
+  bool _scaduta(Map<String, dynamic> p) =>
+      !DateTime.parse(p['scade_il']).isAfter(DateTime.now());
+
   String _dove(Map<String, dynamic> p) => switch (p['modo']) {
     'raggio' => 'entro ${p['raggio_km']} km',
     'comune' => 'nel comune',
@@ -1194,9 +1233,11 @@ class _StoricoState extends State<StoricoPromozioni> {
                             '${_data(p['creata_il'])} · ${_dove(p)} · '
                             '${p['costo']} crediti'
                             '${p['annullata'] == true ? ' · ANNULLATA' : ''}'
+                            '\n${_scaduta(p) ? 'Scaduta il' : 'Valida fino al'} '
+                            '${_data(p['scade_il']).split(' ').first}'
                             '${(p['testo'] ?? '') != '' ? '\n${p['testo']}' : ''}',
                           ),
-                          isThreeLine: (p['testo'] ?? '') != '',
+                          isThreeLine: true,
                         ),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
@@ -1217,7 +1258,7 @@ class _StoricoState extends State<StoricoPromozioni> {
                           alignment: Alignment.centerRight,
                           child: Wrap(
                             children: [
-                              if (p['annullata'] != true)
+                              if (p['annullata'] != true && !_scaduta(p))
                                 TextButton(
                                   onPressed: () => _annulla(p),
                                   child: const Text('Annulla promozione'),

@@ -112,12 +112,21 @@ class _RicevuteState extends State<_Ricevute> {
         .select(
           'id, stato, codice_qr, acquisto_il, creata_il, '
           // inner: i negozi sospesi non si vedono, e nemmeno le loro promozioni
-          'promozioni!inner(id, titolo, testo, sconto, foto, annullata, '
+          'promozioni!inner(id, titolo, testo, sconto, foto, annullata, scade_il, '
           'negozi!inner(id, nome, telefono, lat, lng))',
         )
         .eq('utente_id', db.auth.currentUser!.id)
         .order('creata_il', ascending: false);
     if (mounted) setState(() => _lista = List<Map<String, dynamic>>.from(r));
+  }
+
+  static DateTime _fine(Map p) => DateTime.parse(p['scade_il']).toLocal();
+
+  static bool _scaduta(Map p) => !_fine(p).isAfter(DateTime.now());
+
+  static String _scadenza(Map p) {
+    final d = _fine(p);
+    return '${d.day}/${d.month}/${d.year}';
   }
 
   Future<void> _apri(Map<String, dynamic> n) async {
@@ -150,6 +159,7 @@ class _RicevuteState extends State<_Ricevute> {
                 '${s['nome']}${p['sconto'] != null ? ' · -${p['sconto']}%' : ''}',
               ),
               if (p['testo'] != null) Text(p['testo']),
+              Text('Valida fino al ${_scadenza(p)}'),
               const SizedBox(height: 16),
               const Text('Mostra questo QR in cassa: guadagni 10 punti.'),
               SizedBox(
@@ -254,11 +264,17 @@ class _RicevuteState extends State<_Ricevute> {
                           : FontWeight.normal,
                     ),
                   ),
-                  subtitle: Text(n['promozioni']['negozi']['nome']),
+                  subtitle: Text(
+                    '${n['promozioni']['negozi']['nome']}\n'
+                    '${_scaduta(n['promozioni']) ? 'Scaduta il' : 'Valida fino al'} '
+                    '${_scadenza(n['promozioni'])}',
+                  ),
                   trailing: n['acquisto_il'] != null
                       ? const Text('+10 punti')
                       : null,
-                  enabled: n['promozioni']['annullata'] != true,
+                  enabled:
+                      n['promozioni']['annullata'] != true &&
+                      !_scaduta(n['promozioni']),
                   onTap: () => _apri(n),
                 ),
             ],

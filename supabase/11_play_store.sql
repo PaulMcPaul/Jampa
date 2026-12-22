@@ -350,7 +350,122 @@ create policy elimina on public.negozi for delete to authenticated
   using (proprietario_id = auth.uid() and not sospeso);
 
 -- ---------------------------------------------------------------------
--- 6. Permessi
+-- 6. Promozioni: scadenza (7 giorni se non si sceglie) e codici QR protetti.
+-- ---------------------------------------------------------------------
+-- Il codice QR lo vede solo il cliente che l'ha ricevuto: prima il negozio
+-- poteva leggerlo e registrare vendite mai fatte.
+drop policy if exists del_mio_negozio on public.notifiche;
+
+alter table public.promozioni add column if not exists scade_il timestamptz;
+update public.promozioni set scade_il = creata_il + interval '7 days' where scade_il is null;
+alter table public.promozioni
+  alter column scade_il set default now() + interval '7 days',
+  alter column scade_il set not null;
+
+-- Le vecchie versioni si tolgono: cambiano i dati in entrata o in uscita.
+drop function if exists public.invia_promozione(uuid, text, text, smallint, uuid, smallint,
+  public.modo_target, numeric, text, text, text, text);
+create or replace function public.invia_promozione(p_negozio uuid, p_titolo text, p_testo text,
+  p_sconto smallint, p_prodotto uuid, p_categoria smallint, p_modo public.modo_target,
+  p_raggio_km numeric default 1, p_comune text default null, p_provincia text default null,
+  p_regione text default null, p_foto text default null,
+  p_scade_il timestamptz default null)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare n public.negozi; dest uuid[]; quanti integer; costo integer; pid uuid;
+  scade timestamptz := coalesce(p_scade_il, now() + interval '7 days');
+begin
+  select * into n from public.negozi where id = p_negozio for update;
+  if n.id is null or not (n.proprietario_id = auth.uid() or public.is_admin()) then
+    raise exception 'Negozio non tuo';
+  end if;
+  if n.sospeso then raise exception 'Negozio sospeso'; end if;
+  if scade <= now() or scade > now() + interval '91 days' then
+    raise exception 'La scadenza deve essere tra oggi e 90 giorni';
+  end if;
+  if p_prodotto is not null and not exists (select 1 from public.prodotti where id = p_prodotto and negozio_id = n.id) then
+    raise exception 'Prodotto non di questo negozio';
+  end if;
+  -- La foto deve stare nella cartella di chi invia (nessuno usa foto altrui)
+  if p_foto is not null and split_part(p_foto, '/', 1) <> auth.uid()::text then
+    raise exception 'Foto non valida';
+  end if;
+
+  select coalesce(array_agg(d), '{}') into dest
+    from public._destinatari(n, p_modo, p_raggio_km, p_comune, p_provincia, p_regione,
+                             coalesce(p_categoria, n.categoria_id)) d;
+  quanti := cardinality(dest);
+  if quanti = 0 then raise exception 'Nessuna persona raggiungibile adesso'; end if;
+  costo := quanti * public.imp('crediti_per_persona');
+  if n.crediti < costo then
+    raise exception 'Crediti insufficienti: servono %, ne hai %', costo, n.crediti;
+  end if;
+
+  insert into public.promozioni (negozio_id, prodotto_id, categoria_id, titolo, testo, sconto, modo,
+                                 raggio_km, comune, provincia, regione, raggiunti, costo, foto, scade_il)
+  values (n.id, p_prodotto, coalesce(p_categoria, n.categoria_id), p_titolo, p_testo, p_sconto, p_modo,
+          case when p_modo = 'raggio' then p_raggio_km end, p_comune, p_provincia, p_regione, quanti, costo,
+          nullif(p_foto, ''), scade)
+  returning id into pid;
+
+  insert into public.notifiche (promozione_id, utente_id, codice_qr)
+  select pid, u, public.codice_qr() from unnest(dest) u;
+
+  update public.negozi set crediti = crediti - costo where id = n.id;
+  insert into public.movimenti_crediti (negozio_id, tipo, crediti, nota)
+  values (n.id, 'promozione', -costo, p_titolo);
+  return pid;
+end $$;
+
+drop function if exists public.storico_promozioni(uuid);
+create or replace function public.storico_promozioni(p_negozio uuid)
+returns table (id uuid, titolo text, testo text, sconto smallint, foto text, modo public.modo_target,
+               raggio_km numeric, creata_il timestamptz, annullata boolean, costo integer,
+               raggiunti integer, aperte integer, portami integer, acquisti integer,
+               scade_il timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not (public.mio_negozio(p_negozio) or public.is_admin()) then raise exception 'Negozio non tuo'; end if;
+  return query
+    select p.id, p.titolo, p.testo, p.sconto, p.foto, p.modo, p.raggio_km, p.creata_il, p.annullata,
+           p.costo, p.raggiunti,
+           count(nt.aperta_il)::integer,
+           count(*) filter (where nt.stato = 'portami')::integer,
+           count(nt.acquisto_il)::integer,
+           p.scade_il
+      from public.promozioni p
+      left join public.notifiche nt on nt.promozione_id = p.id
+     where p.negozio_id = p_negozio
+     group by p.id
+     order by p.creata_il desc;
+end $$;
+
+-- Cassa: codice rifiutato se la promozione è scaduta o il negozio è sospeso.
+create or replace function public.registra_vendita_qr(p_negozio uuid, p_codice text)
+returns text language plpgsql security definer set search_path = public as $$
+declare nt public.notifiche; pr public.promozioni;
+begin
+  if not (public.mio_negozio(p_negozio) or public.is_admin()) then raise exception 'Negozio non tuo'; end if;
+  if exists (select 1 from public.negozi where id = p_negozio and sospeso) then
+    raise exception 'Negozio sospeso: i codici non si possono registrare';
+  end if;
+  select * into nt from public.notifiche
+    where codice_qr = upper(trim(replace(p_codice, 'JAMPA:', ''))) for update;
+  if nt.id is null then raise exception 'Codice non valido'; end if;
+  select * into pr from public.promozioni where id = nt.promozione_id;
+  if pr.negozio_id <> p_negozio then raise exception 'Questo QR è di un altro negozio'; end if;
+  if pr.annullata then raise exception 'Promozione annullata'; end if;
+  if pr.scade_il <= now() then
+    raise exception 'Promozione scaduta il %', to_char(pr.scade_il at time zone 'Europe/Rome', 'DD/MM/YYYY');
+  end if;
+  if nt.acquisto_il is not null then raise exception 'Acquisto già registrato'; end if;
+  update public.notifiche set acquisto_il = now() where id = nt.id;
+  insert into public.movimenti_punti (utente_id, punti, motivo, notifica_id)
+  values (nt.utente_id, public.imp('punti_acquisto_qr'), 'acquisto', nt.id);
+  return pr.titolo;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 7. Permessi
 -- ---------------------------------------------------------------------
 revoke execute on function public._impronta(text), public.al_cambio_consenso(), public.nuovo_account(),
   public._salva_posizione(uuid, double precision, double precision, text, text, text),
@@ -361,6 +476,9 @@ revoke execute on function public.nuova_chiave_posizione(), public.togli_chiave_
   public.registra_telefono_admin(text), public.togli_telefono_admin(text),
   public.admin_sospendi(text, uuid, boolean, text),
   public.aggiorna_posizione(double precision, double precision, text, text, text) from public, anon;
+grant execute on function public.storico_promozioni(uuid), public.registra_vendita_qr(uuid, text),
+  public.invia_promozione(uuid, text, text, smallint, uuid, smallint, public.modo_target, numeric, text, text,
+    text, text, timestamptz) to authenticated;
 grant execute on function public.nuova_chiave_posizione(), public.togli_chiave_posizione(),
   public.accetta_termini(text), public.admin_segnalazione_gestita(uuid, text),
   public.registra_telefono_admin(text), public.togli_telefono_admin(text),
