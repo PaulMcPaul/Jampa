@@ -36,7 +36,7 @@ const informativaUrl = String.fromEnvironment(
 );
 
 /// Termini d'uso: come sopra, versione in vigore e indirizzo.
-const terminiVersione = '2026-12-22b';
+const terminiVersione = '2026-12-22c';
 const terminiUrl = String.fromEnvironment(
   'TERMINI_URL',
   defaultValue: 'https://jampa.it/termini',

@@ -1028,6 +1028,7 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
                   'adesso nella zona che scegli.',
         style: const TextStyle(color: Colors.black54),
       ),
+      const SizedBox(height: 8),
       TextField(
         controller: _titolo,
         decoration: const InputDecoration(labelText: 'Titolo'),
@@ -1145,7 +1146,9 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
             _anteprima();
           },
         ),
-      if (!_aTempo && _modo == 'raggio')
+      if (!_aTempo && _modo == 'raggio') ...[
+        const SizedBox(height: 12),
+        Text('Arriva a chi è entro ${_kmTesto(_km)} dal negozio.'),
         Slider(
           value: _km,
           min: 0.5,
@@ -1155,6 +1158,7 @@ class _NuovaPromozioneState extends State<_NuovaPromozione> {
           onChanged: (v) => setState(() => _km = v),
           onChangeEnd: (_) => _anteprima(),
         ),
+      ],
       if (_aTempo)
         TextField(
           controller: _tetto,

@@ -10,6 +10,7 @@
 - `supabase/08_pagamenti.sql`, `supabase/functions/crea-pagamento/` e `supabase/functions/stripe-webhook/`: pagamento dei crediti con Stripe. Passi da fare in `PAGAMENTI.md`. Lo SQL è già dentro `01_schema.sql`.
 - `supabase/09_permessi_server.sql`: permessi per le funzioni del server. Già dentro `01_schema.sql`.
 - `supabase/11_play_store.sql`: regole di Google Play (posizione ad app chiusa, termini accettati, segnalazioni, blocco negozi). Già dentro `01_schema.sql`. Il file 10 non va rilanciato dopo l'11.
+- `supabase/12_promo_graduale.sql`: promozioni «sul momento» e «a tempo», con tetto di notifiche. Va lanciato dopo l'11 (che poi non va più rilanciato). Già dentro `01_schema.sql`.
 - `EMAIL.md`: mail di conferma account e password dimenticata, passi da fare in Supabase.
 - APK e versione web non sono nel repository: si compilano da `app/` (vedi `app/README.md`).
 - `app/`: l'app Flutter (Android + browser). Istruzioni in `app/README.md`.
@@ -65,3 +66,10 @@ Non serve e non va mai condivisa la chiave **secret / service_role**.
 - Termini d'uso in `app/web/termini/index.html` (https://jampa.it/termini), versione in `app/lib/config.dart` (`terminiVersione`): cambiandola, a tutti viene chiesto di accettarli di nuovo.
 - Pagina per eliminare l'account chiesta da Google: https://jampa.it/elimina-account.
 - File per Google Play: `flutter build appbundle --release` (con `android/key.properties` e la firma).
+
+## Promozioni sul momento e a tempo (versione 1.7.0)
+- **Prima** del sito e dell'app nuovi lancia `supabase/11_play_store.sql` e poi `supabase/12_promo_graduale.sql`; ripubblica anche la funzione `invia-push`.
+- **Sul momento**: parte subito, una volta, verso tutti quelli in zona (raggio, comune, provincia, regione, tutta Italia). Scala i crediti delle persone raggiunte.
+- **A tempo**: arriva a chi si trova o passa entro il raggio (200 m - 3 km), una volta a persona, fino al tetto scelto o alla data «Valida fino al». Il tetto si scala subito come riserva; quello che avanza torna nel saldo alla scadenza o se la promozione viene annullata.
+- La consegna parte a ogni posizione salvata (`_salva_posizione`): il database crea la notifica e sveglia `invia-push` con l'estensione `pg_net`. L'indirizzo della funzione è scritto in `_sveglia_push()`: va cambiato se cambia il progetto Supabase.
+- Una promozione scaduta si chiude quando il negoziante apre la sua pagina o quando arriva una posizione qualsiasi.
