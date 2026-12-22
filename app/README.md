@@ -12,15 +12,13 @@ Una sola app per Android e browser, collegata a Supabase.
 - `lib/schermate/home.dart`: homepage con carosello (sponsorizzati + ultimi prodotti).
 - `lib/schermate/accesso.dart`: entra / registrati come negoziante o utente.
 - `lib/schermate/negoziante.dart`: apri il negozio, prodotti con foto, invio promozioni con anteprima delle persone raggiunte, cassa con scanner QR.
+- `lib/schermate/crediti.dart`: saldo, movimenti e acquisto dei crediti con Stripe (si compra solo dal sito, vedi `PAGAMENTI.md`).
 - `lib/schermate/utente.dart`: promozioni ricevute con QR, "Portami al negozio" su Google Maps, punti e premi, preferenze.
 - `lib/schermate/admin.dart`: elenco negozi, regalo crediti, sospensione.
 
 - `lib/schermate/mappa.dart`: mappa dei negozi vicini e spostamento del segnaposto del negozio (solo Android).
 - `lib/push.dart`: notifiche push con Firebase (serve `android/app/google-services.json`, vedi `NOTIFICHE_PUSH.md`).
 - `lib/posizione.dart`: posizione anche in secondo piano, con comune, provincia e regione.
-
-## Ancora da fare
-- Pagamento vero dei pacchetti crediti (per ora li accredita l'amministratore).
 
 ## Mappa Google e firma (solo Android)
 `android/key.properties` (mai nel repository) contiene `MAPS_API_KEY=...` e i dati della firma

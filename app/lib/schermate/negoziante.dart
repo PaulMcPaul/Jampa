@@ -11,6 +11,7 @@ import '../main.dart';
 import '../posizione.dart';
 import '../push.dart';
 import 'accesso.dart';
+import 'crediti.dart';
 import 'foto.dart';
 import 'mappa.dart';
 import 'negozio.dart';
@@ -30,11 +31,45 @@ class _NegoziantePageState extends State<NegoziantePage> {
   Map<String, dynamic>? _negozio;
   int _crediti = 0;
   bool _caricato = false;
+  final _apriCrediti = tornaDalPagamento;
 
   @override
   void initState() {
     super.initState();
-    _carica();
+    _avvia();
+  }
+
+  Future<void> _avvia() async {
+    final esito = prendiEsitoPagamento();
+    await _carica();
+    if (esito == null || _negozio == null || !mounted) return;
+    if (esito != 'ok') {
+      avviso(context, 'Pagamento annullato: non hai speso nulla');
+      return;
+    }
+    // La conferma di Stripe arriva di solito in pochi secondi.
+    avviso(context, 'Pagamento ricevuto, sto aggiungendo i crediti...');
+    for (var i = 0; i < 10; i++) {
+      final ultimo = await db
+          .from('pagamenti')
+          .select('stato, crediti')
+          .eq('negozio_id', _negozio!['id'])
+          .order('creato_il', ascending: false)
+          .limit(1)
+          .maybeSingle();
+      if (!mounted) return;
+      if (ultimo?['stato'] == 'pagato') {
+        await _carica();
+        if (mounted) avviso(context, 'Aggiunti ${ultimo!['crediti']} crediti');
+        return;
+      }
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (!mounted) return;
+    }
+    avviso(
+      context,
+      'Il pagamento è in elaborazione: i crediti arrivano appena confermato',
+    );
   }
 
   Future<void> _carica() async {
@@ -75,7 +110,8 @@ class _NegoziantePageState extends State<NegoziantePage> {
     }
     final id = _negozio!['id'] as String;
     return DefaultTabController(
-      length: 5,
+      length: 6,
+      initialIndex: _apriCrediti ? 3 : 0,
       child: Scaffold(
         appBar: AppBar(
           title: Text(_negozio!['nome']),
@@ -91,6 +127,7 @@ class _NegoziantePageState extends State<NegoziantePage> {
               Tab(text: 'Negozio'),
               Tab(text: 'Prodotti'),
               Tab(text: 'Promozione'),
+              Tab(text: 'Crediti'),
               Tab(text: 'Storico'),
               Tab(text: 'Cassa QR'),
             ],
@@ -110,6 +147,7 @@ class _NegoziantePageState extends State<NegoziantePage> {
               crediti: _crediti,
               onInviata: _carica,
             ),
+            CreditiNegozio(negozioId: id, crediti: _crediti),
             StoricoPromozioni(negozioId: id),
             _CassaQr(negozioId: id),
           ],

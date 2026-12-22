@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../main.dart';
 import 'accesso.dart';
+import 'crediti.dart';
 import 'negozio.dart';
 
 /// Homepage: titolo, carosello (sponsorizzati + ultimi prodotti), due tasti
@@ -24,6 +25,10 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _carica();
+    // Di ritorno dalla pagina di pagamento: subito nell'area negoziante.
+    if (tornaDalPagamento) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _apri('negoziante'));
+    }
     _giro = Timer.periodic(const Duration(milliseconds: 4500), (_) {
       if (_carosello.isEmpty || !_pagine.hasClients) return;
       final prossima = ((_pagine.page?.round() ?? 0) + 1) % _carosello.length;
