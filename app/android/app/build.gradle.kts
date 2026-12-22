@@ -73,6 +73,11 @@ kotlin {
     }
 }
 
+dependencies {
+    // Posizione con l'app chiusa (PosizioneSfondo.kt); stessa versione di geolocator.
+    implementation("com.google.android.gms:play-services-location:21.2.0")
+}
+
 flutter {
     source = "../.."
 }

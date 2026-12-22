@@ -9,6 +9,7 @@
 - `supabase/07_admin.sql`: pannello amministratore completo (crediti e punti a valore libero, elenchi, eliminazione account, foto). Già dentro `01_schema.sql`.
 - `supabase/08_pagamenti.sql`, `supabase/functions/crea-pagamento/` e `supabase/functions/stripe-webhook/`: pagamento dei crediti con Stripe. Passi da fare in `PAGAMENTI.md`. Lo SQL è già dentro `01_schema.sql`.
 - `supabase/09_permessi_server.sql`: permessi per le funzioni del server. Già dentro `01_schema.sql`.
+- `supabase/11_play_store.sql`: regole di Google Play (posizione ad app chiusa, termini accettati, segnalazioni, blocco negozi). Già dentro `01_schema.sql`. Il file 10 non va rilanciato dopo l'11.
 - `EMAIL.md`: mail di conferma account e password dimenticata, passi da fare in Supabase.
 - APK e versione web non sono nel repository: si compilano da `app/` (vedi `app/README.md`).
 - `app/`: l'app Flutter (Android + browser). Istruzioni in `app/README.md`.
@@ -52,3 +53,12 @@ Non serve e non va mai condivisa la chiave **secret / service_role**.
 - L'informativa del sito sta in `app/web/privacy/index.html` e si apre su https://jampa.it/privacy. È provvisoria: i dati del titolare sono ancora xxx.
 - La posizione si cancella quando il cliente spegne «Ricevi notifiche» e comunque dopo 24 ore senza aggiornamenti.
 - I passaggi vicino ai negozi sono solo numeri per giorno e distanza (500 m, 1 km, 3 km): non si salva chi è passato.
+
+## Google Play (versione 1.6.0)
+
+- **Prima** di installare l'app o caricare il sito nuovi lancia `supabase/11_play_store.sql` nell'editor SQL: deve dire "tutto a posto". Senza, non si riesce a entrare.
+- Con l'app chiusa la posizione arriva circa ogni 15 minuti, solo se il cliente sceglie «Consenti sempre» (`PosizioneSfondo.kt`). La notifica fissa non c'è più: Google Play non la ammette per cercare i negozi vicini.
+- «Segnala» è nella pagina del negozio, sui prodotti e nelle promozioni; le segnalazioni si leggono in Accesso amministratore > Segnalazioni. «Blocca negozio» ferma le sue promozioni per quel cliente.
+- Termini d'uso in `app/web/termini/index.html` (https://jampa.it/termini), versione in `app/lib/config.dart` (`terminiVersione`): cambiandola, a tutti viene chiesto di accettarli di nuovo.
+- Pagina per eliminare l'account chiesta da Google: https://jampa.it/elimina-account.
+- File per Google Play: `flutter build appbundle --release` (con `android/key.properties` e la firma).

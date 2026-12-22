@@ -9,6 +9,7 @@ import '../push.dart';
 import 'accesso.dart';
 import 'foto.dart';
 import 'negozio.dart';
+import 'segnala.dart';
 
 class UtentePage extends StatefulWidget {
   const UtentePage({super.key});
@@ -110,7 +111,7 @@ class _RicevuteState extends State<_Ricevute> {
         .from('notifiche')
         .select(
           'id, stato, codice_qr, acquisto_il, creata_il, '
-          'promozioni(titolo, testo, sconto, foto, annullata, '
+          'promozioni(id, titolo, testo, sconto, foto, annullata, '
           'negozi(id, nome, telefono, lat, lng))',
         )
         .eq('utente_id', db.auth.currentUser!.id)
@@ -166,6 +167,15 @@ class _RicevuteState extends State<_Ricevute> {
           ),
         ),
         actions: [
+          TextButton(
+            onPressed: () => segnala(
+              ctx,
+              negozioId: s['id'] as String,
+              promozioneId: p['id'] as String?,
+              cosa: 'la promozione',
+            ),
+            child: const Text('Segnala'),
+          ),
           TextButton(
             onPressed: () {
               Navigator.pop(ctx);
@@ -308,6 +318,7 @@ class _PreferenzeState extends State<_Preferenze> {
   Map<String, dynamic>? _pref;
   List<Map<String, dynamic>> _categorie = [];
   Set<int> _scelte = {};
+  bool _soloAperta = false; // Android senza «Consenti sempre»
 
   String get _io => db.auth.currentUser!.id;
 
@@ -328,8 +339,10 @@ class _PreferenzeState extends State<_Preferenze> {
         .from('categorie_utente')
         .select('categoria_id')
         .eq('utente_id', _io);
+    final soloAperta = await Posizione.daProporreSempre(insisti: true);
     if (mounted) {
       setState(() {
+        _soloAperta = soloAperta;
         // Se manca la riga (account cambiato a mano) mostriamo i valori di partenza.
         _pref =
             pref ??
@@ -349,6 +362,30 @@ class _PreferenzeState extends State<_Preferenze> {
     setState(() => _pref!.addAll(cambi));
     try {
       await db.from('preferenze_utente').update(cambi).eq('utente_id', _io);
+    } catch (e) {
+      if (mounted) avviso(context, e);
+    }
+  }
+
+  /// Accende le promozioni vicine (avviso, permessi, notifiche, posizione).
+  Future<void> _accendi() async {
+    if (!await avvisoPosizione(context, insisti: true)) return;
+    if (_pref!['notifiche'] != true) await _salva({'notifiche': true});
+    try {
+      await Push.registra();
+      await Posizione.avvia(insisti: true);
+    } catch (e) {
+      if (mounted) avviso(context, e);
+    }
+    final soloAperta = await Posizione.daProporreSempre(insisti: true);
+    if (mounted) setState(() => _soloAperta = soloAperta);
+  }
+
+  Future<void> _spegni() async {
+    await _salva({'notifiche': false});
+    try {
+      await Posizione.ferma();
+      await Push.cancella();
     } catch (e) {
       if (mounted) avviso(context, e);
     }
@@ -392,27 +429,23 @@ class _PreferenzeState extends State<_Preferenze> {
         SwitchListTile(
           title: const Text('Ricevi notifiche'),
           subtitle: const Text(
-            'Jampa usa la posizione anche con l\'app in secondo piano, '
-            'per avvisarti delle promozioni vicine. Spegnendo, la posizione '
-            'salvata viene cancellata subito.',
+            'Jampa usa la posizione, anche con l\'app chiusa se scegli '
+            '«Consenti sempre», per avvisarti delle promozioni vicine. '
+            'Spegnendo, la posizione salvata viene cancellata subito.',
           ),
           value: p['notifiche'] == true,
-          onChanged: (v) async {
-            if (v && !await avvisoPosizione(context)) return;
-            await _salva({'notifiche': v});
-            try {
-              if (v) {
-                await Push.registra();
-                await Posizione.avvia();
-              } else {
-                await Posizione.ferma();
-                await Push.cancella();
-              }
-            } catch (e) {
-              if (context.mounted) avviso(context, e);
-            }
-          },
+          onChanged: (v) => v ? _accendi() : _spegni(),
         ),
+        if (p['notifiche'] == true && _soloAperta)
+          ListTile(
+            leading: const Icon(Icons.info_outline),
+            title: const Text('Ora le ricevi solo se apri Jampa spesso'),
+            subtitle: const Text(
+              'Per riceverle anche con l\'app chiusa tocca qui e scegli '
+              '«Consenti sempre».',
+            ),
+            onTap: _accendi,
+          ),
         ListTile(
           title: const Text('Orario'),
           subtitle: Text(

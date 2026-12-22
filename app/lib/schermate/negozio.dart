@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../main.dart';
 import 'foto.dart';
 import 'mappa.dart';
+import 'segnala.dart';
 
 /// Posizione del telefono adesso (chiede il permesso se serve).
 Future<Position> posizioneAttuale() async {
@@ -158,7 +159,10 @@ class _NegozioPageState extends State<NegozioPage> {
     // Sugli schermi larghi il contenuto resta al centro, largo 800 al massimo
     final margine = max(0.0, (MediaQuery.sizeOf(context).width - 800) / 2);
     return Scaffold(
-      appBar: AppBar(title: Text(n?['nome'] ?? 'Negozio')),
+      appBar: AppBar(
+        title: Text(n?['nome'] ?? 'Negozio'),
+        actions: [if (n != null) MenuNegozio(negozioId: widget.negozioId)],
+      ),
       body: n == null
           ? Center(
               child: _errore != null
@@ -237,7 +241,11 @@ class _NegozioPageState extends State<NegozioPage> {
                   ),
                 ),
                 for (final p in _prodotti)
-                  _SchedaProdotto(p, evidenzia: p['id'] == widget.prodottoId),
+                  _SchedaProdotto(
+                    p,
+                    negozioId: widget.negozioId,
+                    evidenzia: p['id'] == widget.prodottoId,
+                  ),
                 const SizedBox(height: 24),
               ],
             ),
@@ -246,7 +254,12 @@ class _NegozioPageState extends State<NegozioPage> {
 }
 
 class _SchedaProdotto extends StatelessWidget {
-  const _SchedaProdotto(this.p, {this.evidenzia = false});
+  const _SchedaProdotto(
+    this.p, {
+    required this.negozioId,
+    this.evidenzia = false,
+  });
+  final String negozioId;
   final Map<String, dynamic> p;
   final bool evidenzia;
 
@@ -287,6 +300,18 @@ class _SchedaProdotto extends StatelessWidget {
                     prezzoTesto(p['prezzo']),
                     style: const TextStyle(fontSize: 16),
                   ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => segnala(
+                context,
+                negozioId: negozioId,
+                prodottoId: p['id'] as String,
+                cosa: 'il prodotto',
+              ),
+              child: const Text('Segnala', style: TextStyle(fontSize: 12)),
+            ),
           ),
           if (foto.length > 1)
             Padding(

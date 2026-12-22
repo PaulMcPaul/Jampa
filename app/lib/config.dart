@@ -29,10 +29,17 @@ const jampaBlu = 0xFF3D69AA;
 
 /// Privacy: versione dell'informativa in vigore (cambiandola, a tutti gli
 /// account viene chiesto di accettarla di nuovo) e indirizzo dove si legge.
-const informativaVersione = '2026-12-22';
+const informativaVersione = '2026-12-22b';
 const informativaUrl = String.fromEnvironment(
   'INFORMATIVA_URL',
   defaultValue: 'https://jampa.it/privacy',
+);
+
+/// Termini d'uso: come sopra, versione in vigore e indirizzo.
+const terminiVersione = '2026-12-22';
+const terminiUrl = String.fromEnvironment(
+  'TERMINI_URL',
+  defaultValue: 'https://jampa.it/termini',
 );
 
 /// Età minima per registrarsi (in Italia 14 anni per dare da soli il

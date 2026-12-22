@@ -12,7 +12,7 @@ class AdminPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-    length: 3,
+    length: 4,
     child: Scaffold(
       appBar: AppBar(
         title: const Text('Amministrazione'),
@@ -20,15 +20,22 @@ class AdminPage extends StatelessWidget {
         bottom: const TabBar(
           labelColor: Colors.white,
           unselectedLabelColor: Colors.white70,
+          isScrollable: true,
           tabs: [
             Tab(text: 'Negozi'),
             Tab(text: 'Account'),
+            Tab(text: 'Segnalazioni'),
             Tab(text: 'Impostazioni'),
           ],
         ),
       ),
       body: const TabBarView(
-        children: [_ElencoNegozi(), _ElencoAccount(), _Impostazioni()],
+        children: [
+          _ElencoNegozi(),
+          _ElencoAccount(),
+          _Segnalazioni(),
+          _Impostazioni(),
+        ],
       ),
     ),
   );
@@ -877,6 +884,109 @@ class _AdminAccountPageState extends State<AdminAccountPage> {
 }
 
 // ----------------------------------------------------------------- Impostazioni
+/// Segnalazioni arrivate con il tasto «Segnala»: da gestire in alto.
+class _Segnalazioni extends StatefulWidget {
+  const _Segnalazioni();
+
+  @override
+  State<_Segnalazioni> createState() => _SegnalazioniState();
+}
+
+class _SegnalazioniState extends State<_Segnalazioni> {
+  List<Map<String, dynamic>>? _lista;
+
+  @override
+  void initState() {
+    super.initState();
+    _carica();
+  }
+
+  Future<void> _carica() async {
+    try {
+      final r = await db
+          .from('segnalazioni')
+          .select(
+            'id, negozio_id, motivo, testo, email, creata_il, gestita_il, '
+            'negozi(nome), prodotti(nome), promozioni(titolo)',
+          )
+          .order('gestita_il', ascending: false, nullsFirst: true)
+          .order('creata_il', ascending: false)
+          .limit(200);
+      if (mounted) {
+        setState(() => _lista = List<Map<String, dynamic>>.from(r));
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _lista ??= []);
+        avviso(context, e);
+      }
+    }
+  }
+
+  Future<void> _gestita(Map<String, dynamic> s, bool gestita) async {
+    try {
+      await db.rpc(
+        'admin_segnalazione_gestita',
+        params: {'p_id': s['id'], 'p_gestita': gestita},
+      );
+      await _carica();
+    } catch (e) {
+      if (mounted) avviso(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _lista == null
+      ? const Center(child: CircularProgressIndicator())
+      : RefreshIndicator(
+          onRefresh: _carica,
+          child: ListView(
+            children: [
+              if (_lista!.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(32),
+                  child: Text('Nessuna segnalazione'),
+                ),
+              for (final s in _lista!)
+                ListTile(
+                  leading: Icon(
+                    Icons.flag,
+                    color: s['gestita_il'] == null ? Colors.red : Colors.grey,
+                  ),
+                  title: Text('${s['negozi']?['nome'] ?? ''}: ${s['motivo']}'),
+                  subtitle: Text(
+                    [
+                      if (s['prodotti'] != null)
+                        'Prodotto: ${s['prodotti']['nome']}',
+                      if (s['promozioni'] != null)
+                        'Promozione: ${s['promozioni']['titolo']}',
+                      if (s['testo'] != null) s['testo'],
+                      [
+                        _data(s['creata_il']),
+                        if (s['email'] != null) s['email'],
+                      ].join(' · '),
+                    ].join('\n'),
+                  ),
+                  trailing: Checkbox(
+                    semanticLabel: 'Gestita',
+                    value: s['gestita_il'] != null,
+                    onChanged: (v) => _gestita(s, v == true),
+                  ),
+                  onTap: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            AdminNegozioPage(negozioId: s['negozio_id']),
+                      ),
+                    );
+                    _carica();
+                  },
+                ),
+            ],
+          ),
+        );
+}
+
 class _Impostazioni extends StatefulWidget {
   const _Impostazioni();
 
