@@ -439,6 +439,7 @@ Map<String, String?> luogoDaOsm(Object? indirizzo) {
     'provincia': iso != null && RegExp(r'^IT-[A-Z]{2}$').hasMatch(iso)
         ? iso.substring(3)
         : siglaProvincia(campo('county')),
-    'regione': campo('state'),
+    // Per la Lombardia OpenStreetMap usa "region" al posto di "state".
+    'regione': campo('state') ?? campo('region'),
   };
 }

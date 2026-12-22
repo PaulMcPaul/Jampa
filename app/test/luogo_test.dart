@@ -6,10 +6,10 @@ void main() {
     expect(
       luogoDaOsm({
         'road': 'Via Milano',
-        'town': 'Busto Arsizio',
+        'city': 'Busto Arsizio',
         'county': 'Varese',
         'ISO3166-2-lvl6': 'IT-VA',
-        'state': 'Lombardia',
+        'region': 'Lombardia',
       }),
       {'comune': 'Busto Arsizio', 'provincia': 'VA', 'regione': 'Lombardia'},
     );
@@ -17,8 +17,12 @@ void main() {
 
   test('senza codice ISO la sigla viene dal nome della provincia', () {
     expect(
-      luogoDaOsm({'city': 'Milano', 'county': 'Città Metropolitana di Milano'}),
-      {'comune': 'Milano', 'provincia': 'MI', 'regione': null},
+      luogoDaOsm({
+        'city': 'Milano',
+        'county': 'Città Metropolitana di Milano',
+        'state': 'Lombardia',
+      }),
+      {'comune': 'Milano', 'provincia': 'MI', 'regione': 'Lombardia'},
     );
   });
 
