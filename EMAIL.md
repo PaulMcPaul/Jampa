@@ -1,6 +1,7 @@
-# Email di Jampa (conferma account e password dimenticata): come attivarle
+# Email di Jampa (conferma account e password dimenticata)
 
-Oggi (22 dicembre 2026) in Supabase la conferma email è spenta: chi si registra entra subito e non riceve nessuna mail.
+**Stato: attive dal 22 dicembre 2026**, provate sul sito da Damiano. I passi restano qui per rifarle o cambiarle.
+
 Il servizio email incluso in Supabase scrive solo ai membri del tuo progetto, quindi per i clienti serve un mittente nostro.
 
 Segui i passi in ordine. La conferma si accende per ultima: se la accendi prima, chi si registra resta bloccato.
