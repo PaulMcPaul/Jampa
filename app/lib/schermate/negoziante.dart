@@ -5,16 +5,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show FileObject;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
-import '../posizione.dart';
 import '../push.dart';
 import 'accesso.dart';
 import 'crediti.dart';
 import 'foto.dart';
-import 'mappa.dart';
 import 'negozio.dart';
+import 'posizione_negozio.dart';
 
 /// Colonne pubbliche del negozio (il saldo crediti si legge a parte).
 const _colonneNegozio =
@@ -166,12 +164,21 @@ class _NuovoNegozio extends StatefulWidget {
   State<_NuovoNegozio> createState() => _NuovoNegozioState();
 }
 
-class _NuovoNegozioState extends State<_NuovoNegozio> {
+class _NuovoNegozioState extends State<_NuovoNegozio>
+    with PosizioneNegozio<_NuovoNegozio> {
   final _nome = TextEditingController();
   final _telefono = TextEditingController();
   final _email = TextEditingController();
   final _indirizzo = TextEditingController();
   final _comune = TextEditingController(text: 'Busto Arsizio');
+
+  @override
+  TextEditingController get indirizzo => _indirizzo;
+  @override
+  TextEditingController get comune => _comune;
+  @override
+  bool get giaAperto => false;
+
   List<Map<String, dynamic>> _categorie = [];
   int? _categoria;
 
@@ -186,9 +193,32 @@ class _NuovoNegozioState extends State<_NuovoNegozio> {
   }
 
   Future<void> _crea() async {
+    if (_nome.text.trim().isEmpty) {
+      avviso(context, 'Scrivi il nome del negozio');
+      return;
+    }
+    if (_comune.text.trim().isEmpty) {
+      avviso(context, 'Scrivi il comune');
+      return;
+    }
+    // Posizione non ancora scelta, o indirizzo cambiato dopo: la cerchiamo
+    // adesso e il negoziante la controlla prima di confermare.
+    if (posizioneDaCercare) {
+      if (_indirizzo.text.trim().isEmpty) {
+        avviso(context, 'Scrivi l\'indirizzo, oppure usa il GPS');
+        return;
+      }
+      await cercaDaIndirizzo(
+        poi: 'Controlla il segnaposto, poi premi di nuovo «Crea negozio»',
+      );
+      return;
+    }
+    if (approssimata) {
+      avviso(context, 'Sposta il segnaposto sul punto giusto del negozio');
+      return;
+    }
+    setState(() => occupato = true);
     try {
-      // Il negoziante crea il negozio mentre è in negozio: usiamo la sua posizione.
-      final pos = await posizioneAttuale();
       await db.from('negozi').insert({
         'proprietario_id': db.auth.currentUser!.id,
         'nome': _nome.text.trim(),
@@ -197,8 +227,7 @@ class _NuovoNegozioState extends State<_NuovoNegozio> {
         'indirizzo': _indirizzo.text.trim(),
         'comune': _comune.text.trim(),
         'categoria_id': _categoria,
-        'lat': pos.latitude,
-        'lng': pos.longitude,
+        ...datiPosizione,
       });
       if (mounted) {
         avviso(context, 'Negozio creato con 50 crediti di benvenuto');
@@ -206,6 +235,8 @@ class _NuovoNegozioState extends State<_NuovoNegozio> {
       widget.onCreato();
     } catch (e) {
       if (mounted) avviso(context, e);
+    } finally {
+      if (mounted) setState(() => occupato = false);
     }
   }
 
@@ -242,12 +273,13 @@ class _NuovoNegozioState extends State<_NuovoNegozio> {
         controller: _email,
         decoration: const InputDecoration(labelText: 'Email del negozio'),
       ),
+      const SizedBox(height: 16),
+      ...sezionePosizione(),
       const SizedBox(height: 12),
-      const Text(
-        'La posizione del negozio sarà quella del telefono adesso: crealo mentre sei in negozio.',
+      FilledButton(
+        onPressed: occupato ? null : _crea,
+        child: const Text('Crea negozio'),
       ),
-      const SizedBox(height: 12),
-      FilledButton(onPressed: _crea, child: const Text('Crea negozio')),
     ],
   );
 }
@@ -272,7 +304,8 @@ class DatiNegozio extends StatefulWidget {
   State<DatiNegozio> createState() => _DatiNegozioState();
 }
 
-class _DatiNegozioState extends State<DatiNegozio> {
+class _DatiNegozioState extends State<DatiNegozio>
+    with PosizioneNegozio<DatiNegozio> {
   late final _nome = TextEditingController(text: widget.negozio['nome']);
   late final _titolare = TextEditingController(
     text: widget.negozio['titolare'] ?? '',
@@ -290,16 +323,23 @@ class _DatiNegozioState extends State<DatiNegozio> {
     text: widget.negozio['email'] ?? '',
   );
   late int? _categoria = widget.negozio['categoria_id'] as int?;
-  late double _lat = (widget.negozio['lat'] as num).toDouble();
-  late double _lng = (widget.negozio['lng'] as num).toDouble();
-  Map<String, String?> _luogo = {};
-  bool _posizioneCambiata = false;
-  bool _occupato = false;
+
+  @override
+  TextEditingController get indirizzo => _indirizzo;
+  @override
+  TextEditingController get comune => _comune;
+  @override
+  bool get giaAperto => true;
+
   List<Map<String, dynamic>> _categorie = [];
 
   @override
   void initState() {
     super.initState();
+    punto = LatLng(
+      (widget.negozio['lat'] as num).toDouble(),
+      (widget.negozio['lng'] as num).toDouble(),
+    );
     db.from('categorie').select().order('nome').then((r) {
       if (mounted) {
         setState(() => _categorie = List<Map<String, dynamic>>.from(r));
@@ -307,78 +347,12 @@ class _DatiNegozioState extends State<DatiNegozio> {
     });
   }
 
-  Future<void> _nuovaPosizione(double lat, double lng) async {
-    final luogo = await luogoDaCoordinate(lat, lng);
-    if (!mounted) return;
-    setState(() {
-      _lat = lat;
-      _lng = lng;
-      _luogo = luogo;
-      _posizioneCambiata = true;
-      if ((luogo['comune'] ?? '') != '') _comune.text = luogo['comune']!;
-    });
-  }
-
-  Future<void> _daIndirizzo() async {
-    final testo = [
-      _indirizzo.text.trim(),
-      _comune.text.trim(),
-    ].where((x) => x.isNotEmpty).join(', ');
-    if (testo.isEmpty) {
-      avviso(context, 'Scrivi prima indirizzo e comune');
-      return;
-    }
-    setState(() => _occupato = true);
-    final c = await coordinateDaIndirizzo('$testo, Italia');
-    if (c == null) {
-      if (mounted) {
-        avviso(
-          context,
-          'Indirizzo non trovato (nel browser questa ricerca non è disponibile: '
-          'usa l\'app sul telefono o la posizione attuale)',
-        );
-      }
-    } else {
-      await _nuovaPosizione(c.lat, c.lng);
-      if (mounted) {
-        avviso(context, 'Posizione trovata: controllala sulla mappa e salva');
-      }
-    }
-    if (mounted) setState(() => _occupato = false);
-  }
-
-  Future<void> _daMappa() async {
-    final p = await Navigator.of(context).push<LatLng>(
-      MaterialPageRoute(
-        builder: (_) => SpostaSegnaposto(partenza: LatLng(_lat, _lng)),
-      ),
-    );
-    if (p == null || !mounted) return;
-    setState(() => _occupato = true);
-    await _nuovaPosizione(p.latitude, p.longitude);
-    if (!mounted) return;
-    setState(() => _occupato = false);
-    avviso(context, 'Posizione spostata: ora premi Salva');
-  }
-
-  Future<void> _daTelefono() async {
-    setState(() => _occupato = true);
-    try {
-      final p = await posizioneAttuale();
-      await _nuovaPosizione(p.latitude, p.longitude);
-    } catch (e) {
-      if (mounted) avviso(context, e);
-    } finally {
-      if (mounted) setState(() => _occupato = false);
-    }
-  }
-
   Future<void> _salva() async {
     if (_nome.text.trim().isEmpty) {
       avviso(context, 'Il nome del negozio non può essere vuoto');
       return;
     }
-    setState(() => _occupato = true);
+    setState(() => occupato = true);
     try {
       await db
           .from('negozi')
@@ -390,20 +364,16 @@ class _DatiNegozioState extends State<DatiNegozio> {
             'comune': _comune.text.trim(),
             'telefono': _telefono.text.trim(),
             'email': _email.text.trim(),
-            'lat': _lat,
-            'lng': _lng,
-            if ((_luogo['provincia'] ?? '') != '')
-              'provincia': _luogo['provincia'],
-            if ((_luogo['regione'] ?? '') != '') 'regione': _luogo['regione'],
+            ...datiPosizione,
           })
           .eq('id', widget.negozio['id']);
-      _posizioneCambiata = false;
+      posizioneCambiata = false;
       if (mounted) avviso(context, 'Dati del negozio salvati');
       widget.onSalvato();
     } catch (e) {
       if (mounted) avviso(context, e);
     } finally {
-      if (mounted) setState(() => _occupato = false);
+      if (mounted) setState(() => occupato = false);
     }
   }
 
@@ -451,55 +421,10 @@ class _DatiNegozioState extends State<DatiNegozio> {
         decoration: const InputDecoration(labelText: 'Email del negozio'),
       ),
       const SizedBox(height: 16),
-      Text(
-        'Posizione sulla mappa${_posizioneCambiata ? ' (nuova, da salvare)' : ''}',
-        style: const TextStyle(fontWeight: FontWeight.bold),
-      ),
-      Text(
-        '${_lat.toStringAsFixed(5)}, ${_lng.toStringAsFixed(5)}',
-        style: const TextStyle(color: Colors.black54),
-      ),
-      if (mappaDisponibile) ...[
-        const SizedBox(height: 8),
-        AnteprimaPosizione(
-          posizione: LatLng(_lat, _lng),
-          onTocca: _occupato ? null : _daMappa,
-        ),
-      ],
-      Wrap(
-        spacing: 8,
-        children: [
-          if (mappaDisponibile)
-            TextButton.icon(
-              onPressed: _occupato ? null : _daMappa,
-              icon: const Icon(Icons.edit_location_alt),
-              label: const Text('Sposta il segnaposto'),
-            ),
-          TextButton.icon(
-            onPressed: () => launchUrl(
-              Uri.parse(
-                'https://www.google.com/maps/search/?api=1&query=$_lat,$_lng',
-              ),
-              mode: LaunchMode.externalApplication,
-            ),
-            icon: const Icon(Icons.map),
-            label: const Text('Controlla su Google Maps'),
-          ),
-          TextButton.icon(
-            onPressed: _occupato ? null : _daIndirizzo,
-            icon: const Icon(Icons.search),
-            label: const Text('Trova dall\'indirizzo'),
-          ),
-          TextButton.icon(
-            onPressed: _occupato ? null : _daTelefono,
-            icon: const Icon(Icons.my_location),
-            label: const Text('Usa la posizione di questo telefono'),
-          ),
-        ],
-      ),
+      ...sezionePosizione(),
       const SizedBox(height: 12),
       FilledButton.icon(
-        onPressed: _occupato ? null : _salva,
+        onPressed: occupato ? null : _salva,
         icon: const Icon(Icons.save),
         label: const Text('Salva i dati del negozio'),
       ),

@@ -71,5 +71,8 @@ void avviso(BuildContext context, Object messaggio) {
   var testo = messaggio.toString();
   if (messaggio is PostgrestException) testo = messaggio.message;
   if (messaggio is AuthException) testo = messaggio.message;
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(testo)));
+  // Solo l'ultimo messaggio: quelli vecchi in coda confondono.
+  ScaffoldMessenger.of(context)
+    ..clearSnackBars()
+    ..showSnackBar(SnackBar(content: Text(testo)));
 }

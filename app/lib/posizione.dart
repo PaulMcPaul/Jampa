@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 import 'config.dart';
@@ -44,6 +46,8 @@ class Posizione {
     } catch (e) {
       debugPrint('Posizione iniziale non disponibile: $e');
     }
+    // Uscito dall'account mentre si cercava la posizione: non seguirla.
+    if (db.auth.currentUser == null) return;
 
     _flusso = Geolocator.getPositionStream(locationSettings: _impostazioni())
         .listen(
@@ -334,38 +338,107 @@ const _province = {
   'viterbo': 'VT',
 };
 
-/// Comune, provincia (sigla) e regione di un punto. Vuoto nel browser.
+String? _pieno(String? s) => (s == null || s.trim().isEmpty) ? null : s.trim();
+
+/// Comune, provincia (sigla) e regione di un punto. Vuoto se non si trovano.
 Future<Map<String, String?>> luogoDaCoordinate(double lat, double lng) async {
-  if (kIsWeb) return const {};
   try {
+    if (kIsWeb) {
+      final r = await _osm('reverse', {'lat': '$lat', 'lon': '$lng'});
+      return r is Map ? luogoDaOsm(r['address']) : const {};
+    }
     final luoghi = await Geocoding(locale: const Locale('it', 'IT'))
         .placemarkFromCoordinates(lat, lng);
     if (luoghi.isEmpty) return const {};
     final l = luoghi.first;
-    String? pulito(String? s) =>
-        (s == null || s.trim().isEmpty) ? null : s.trim();
     return {
-      'comune': pulito(l.locality) ?? pulito(l.subAdministrativeArea),
+      'comune': _pieno(l.locality) ?? _pieno(l.subAdministrativeArea),
       'provincia': siglaProvincia(l.subAdministrativeArea),
-      'regione': pulito(l.administrativeArea),
+      'regione': _pieno(l.administrativeArea),
     };
-  } catch (_) {
+  } catch (e) {
+    debugPrint('Luogo non trovato: $e');
     return const {};
   }
 }
 
-/// Coordinate di un indirizzo (es. "Via Milano 10, Busto Arsizio").
-/// Nel browser non c'è il servizio: restituisce null.
-Future<({double lat, double lng})?> coordinateDaIndirizzo(
+/// Posizione di un indirizzo (es. "Via Milano 10, Busto Arsizio"), con comune,
+/// provincia e regione. Null se non si trova o se il servizio non risponde.
+Future<({double lat, double lng, Map<String, String?> luogo})?> cercaIndirizzo(
   String indirizzo,
 ) async {
-  if (kIsWeb) return null;
   try {
+    if (kIsWeb) {
+      final r = await _osm('search', {
+        'q': indirizzo,
+        'countrycodes': 'it',
+        'limit': '1',
+      });
+      if (r is! List || r.isEmpty) return null;
+      final primo = r.first as Map;
+      return (
+        lat: double.parse(primo['lat'] as String),
+        lng: double.parse(primo['lon'] as String),
+        luogo: luogoDaOsm(primo['address']),
+      );
+    }
     final r = await Geocoding(locale: const Locale('it', 'IT'))
-        .locationFromAddress(indirizzo);
+        .locationFromAddress('$indirizzo, Italia');
     if (r.isEmpty) return null;
-    return (lat: r.first.latitude, lng: r.first.longitude);
-  } catch (_) {
+    final (lat, lng) = (r.first.latitude, r.first.longitude);
+    return (lat: lat, lng: lng, luogo: await luogoDaCoordinate(lat, lng));
+  } catch (e) {
+    debugPrint('Indirizzo non trovato: $e');
     return null;
   }
+}
+
+// Nel browser il servizio del telefono non c'è: si usa Nominatim di
+// OpenStreetMap, gratuito. Le sue regole (operations.osmfoundation.org/
+// policies/nominatim) chiedono: al massimo 1 richiesta al secondo in tutto il
+// sito, solo su richiesta di una persona (niente suggerimenti mentre si scrive
+// né richieste periodiche), risposte ripetute tenute in memoria.
+final _osmFatte = <Uri, Object?>{};
+Future<void> _osmTurno = Future.value();
+
+Future<Object?> _osm(String servizio, Map<String, String> parametri) async {
+  final uri = Uri.parse('$nominatimUrl/$servizio').replace(
+    queryParameters: {
+      ...parametri,
+      'format': 'jsonv2',
+      'addressdetails': '1',
+      'accept-language': 'it',
+    },
+  );
+  if (_osmFatte.containsKey(uri)) return _osmFatte[uri];
+  final prima = _osmTurno;
+  final fine = Completer<void>();
+  _osmTurno = fine.future;
+  await prima;
+  try {
+    final r = await http.get(uri).timeout(const Duration(seconds: 10));
+    if (r.statusCode != 200) throw 'Nominatim risponde ${r.statusCode}';
+    return _osmFatte[uri] = jsonDecode(utf8.decode(r.bodyBytes));
+  } finally {
+    Timer(const Duration(milliseconds: 1100), fine.complete);
+  }
+}
+
+/// Comune, provincia (sigla) e regione da un indirizzo di OpenStreetMap.
+@visibleForTesting
+Map<String, String?> luogoDaOsm(Object? indirizzo) {
+  if (indirizzo is! Map) return const {};
+  String? campo(String nome) => _pieno(indirizzo[nome] as String?);
+  final iso = campo('ISO3166-2-lvl6'); // es. IT-VA
+  return {
+    'comune':
+        campo('city') ??
+        campo('town') ??
+        campo('village') ??
+        campo('municipality'),
+    'provincia': iso != null && RegExp(r'^IT-[A-Z]{2}$').hasMatch(iso)
+        ? iso.substring(3)
+        : siglaProvincia(campo('county')),
+    'regione': campo('state'),
+  };
 }
