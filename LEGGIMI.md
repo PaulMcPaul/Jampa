@@ -39,6 +39,7 @@ Non serve e non va mai condivisa la chiave **secret / service_role**.
 - Crediti e punti si cambiano solo tramite le funzioni del database (inviare una promozione, scansionare un QR, aprire una notifica): nessuno può scriverseli da solo.
 - La posizione dell'utente la vede solo lui; ai negozi arriva solo il numero di persone vicine.
 - Il saldo crediti di un negozio lo vede solo il proprietario.
+- Il codice QR di una promozione lo vede solo il cliente che l'ha ricevuta. Non si registra se la promozione è scaduta o annullata, o se il negozio è sospeso.
 - Nessuno può registrarsi come amministratore: si nomina dall'editor SQL.
 - Le foto si leggono da tutti, ma ognuno carica solo nella sua cartella.
 
