@@ -124,21 +124,7 @@ class _CreditiNegozioState extends State<CreditiNegozio> {
         const SizedBox(height: 12),
         if (kIsWeb) ...[
           for (final p in _pacchetti)
-            Card(
-              child: ListTile(
-                title: Text(
-                  '${p['crediti']} crediti',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                subtitle: Text(
-                  '${p['nome']} · ${prezzoTesto(p['prezzo_eur'])}',
-                ),
-                trailing: FilledButton(
-                  onPressed: _attendi ? null : () => _compra(p),
-                  child: const Text('Compra'),
-                ),
-              ),
-            ),
+            _Pacchetto(p, onCompra: _attendi ? null : () => _compra(p)),
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 4, 4, 0),
             child: Text(
@@ -178,6 +164,43 @@ class _CreditiNegozioState extends State<CreditiNegozio> {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Un pacchetto in vendita. Sugli schermi stretti il tasto sta sotto il
+/// prezzo, a tutta larghezza; su quelli larghi resta a destra.
+class _Pacchetto extends StatelessWidget {
+  const _Pacchetto(this.p, {required this.onCompra});
+  final Map<String, dynamic> p;
+  final VoidCallback? onCompra;
+
+  @override
+  Widget build(BuildContext context) {
+    final crediti = Text(
+      '${p['crediti']} crediti',
+      style: const TextStyle(fontWeight: FontWeight.bold),
+    );
+    final prezzo = Text('${p['nome']} · ${prezzoTesto(p['prezzo_eur'])}');
+    final tasto = FilledButton(
+      onPressed: onCompra,
+      child: const Text('Compra'),
+    );
+    return Card(
+      child: LayoutBuilder(
+        builder: (_, spazio) => spazio.maxWidth >= 600
+            ? ListTile(title: crediti, subtitle: prezzo, trailing: tasto)
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ListTile(title: crediti, subtitle: prezzo),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: tasto,
+                  ),
+                ],
+              ),
+      ),
     );
   }
 }
