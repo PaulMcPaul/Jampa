@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
@@ -10,12 +11,12 @@ import 'package:material_ui/material_ui.dart';
 import 'config.dart';
 import 'main.dart';
 
-/// Tiene aggiornata la posizione dell'utente nel database, anche quando
-/// l'app è in secondo piano (su Android resta una piccola notifica fissa
-/// "Jampa cerca promozioni vicino a te", come vuole il sistema).
+/// Tiene aggiornata la posizione dell'utente nel database.
 ///
-/// Manda la posizione quando l'utente si sposta di almeno 100 m e comunque
-/// ogni 20 minuti, così il database sa che l'app è attiva (serve meno di 2 ore).
+/// Con l'app aperta la manda quando l'utente si sposta di almeno 100 m e
+/// comunque ogni 20 minuti. Con l'app chiusa, solo su Android e solo con il
+/// permesso "Consenti sempre", ci pensa PosizioneSfondo.kt (circa ogni 15
+/// minuti). Al database serve una posizione di meno di 2 ore.
 class Posizione {
   Posizione._();
 
@@ -28,9 +29,32 @@ class Posizione {
 
   static bool get attiva => _flusso != null;
 
+  static const _android = MethodChannel('jampa/posizione');
+
+  static bool get _suAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  static Future<bool> _chiedi(String cosa) async =>
+      _suAndroid && await _android.invokeMethod<bool>(cosa) == true;
+
+  /// Vero se le promozioni possono arrivare anche con l'app chiusa.
+  static Future<bool> permessoSempre() => _chiedi('permessoSempre');
+
+  /// Vero se si può ancora proporre "Consenti sempre": una volta sola da soli,
+  /// poi unicamente se è la persona a chiederlo dal Profilo.
+  static Future<bool> daProporreSempre({bool insisti = false}) async =>
+      _suAndroid &&
+      !await permessoSempre() &&
+      (insisti || !await _chiedi('giaChiesto'));
+
+  /// La persona ha detto di no a "Consenti sempre": non riproporlo da soli.
+  static Future<void> nonProporreSempre() async {
+    if (_suAndroid) await _android.invokeMethod<void>('segnaChiesto');
+  }
+
   /// Chiede il permesso (se serve) e comincia a seguire la posizione.
-  static Future<void> avvia() async {
-    if (attiva) return;
+  /// Prima va mostrato l'avviso (vedi avvisoPosizione in privacy.dart).
+  static Future<void> avvia({bool insisti = false}) async {
     var permesso = await Geolocator.checkPermission();
     if (permesso == LocationPermission.denied) {
       permesso = await Geolocator.requestPermission();
@@ -39,6 +63,11 @@ class Posizione {
         permesso == LocationPermission.deniedForever) {
       throw 'Serve il permesso di posizione per ricevere le promozioni vicine';
     }
+    if (await daProporreSempre(insisti: insisti)) {
+      await _android.invokeMethod<bool>('chiediSempre');
+    }
+    await _avviaSfondo();
+    if (attiva) return;
 
     // Prima posizione subito, poi gli aggiornamenti.
     try {
@@ -47,10 +76,15 @@ class Posizione {
       debugPrint('Posizione iniziale non disponibile: $e');
     }
     // Uscito dall'account mentre si cercava la posizione: non seguirla.
-    if (db.auth.currentUser == null) return;
+    if (db.auth.currentUser == null || attiva) return;
 
-    _flusso = Geolocator.getPositionStream(locationSettings: _impostazioni())
-        .listen(
+    _flusso =
+        Geolocator.getPositionStream(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.medium,
+            distanceFilter: 100,
+          ),
+        ).listen(
           (p) => _invia(p),
           onError: (e) => debugPrint('Errore posizione: $e'),
         );
@@ -60,37 +94,43 @@ class Posizione {
     });
   }
 
+  /// Con "Consenti sempre": dà al telefono la chiave per mandare la posizione
+  /// anche ad app chiusa. Se non riesce, l'app funziona comunque da aperta.
+  static Future<void> _avviaSfondo() async {
+    if (!await permessoSempre()) return;
+    try {
+      if (await _chiedi('attiva')) {
+        await _android.invokeMethod<void>('riprendi');
+        return;
+      }
+      final chiave = await db.rpc('nuova_chiave_posizione') as String;
+      if (db.auth.currentUser == null) return;
+      await _android.invokeMethod<void>('avvia', {
+        'chiave': chiave,
+        'url': supabaseUrl,
+        'apiKey': supabaseKey,
+        'province': jsonEncode(_province),
+      });
+    } catch (e) {
+      debugPrint('Posizione ad app chiusa non avviata: $e');
+    }
+  }
+
   /// Smette di seguire la posizione (all'uscita o se l'utente spegne le notifiche).
   static Future<void> ferma() async {
     await _flusso?.cancel();
     _flusso = null;
     _orologio?.cancel();
     _orologio = null;
-  }
-
-  static LocationSettings _impostazioni() {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return AndroidSettings(
-        accuracy: LocationAccuracy.medium,
-        distanceFilter: 100,
-        intervalDuration: const Duration(minutes: 2),
-        foregroundNotificationConfig: const ForegroundNotificationConfig(
-          notificationTitle: 'Jampa è attiva',
-          notificationText: 'Cerca le promozioni dei negozi vicino a te',
-          notificationChannelName: 'Posizione in secondo piano',
-          notificationIcon: AndroidResource(
-            name: 'ic_stat_jampa',
-            defType: 'drawable',
-          ),
-          color: Color(jampaBlu),
-          setOngoing: true,
-        ),
-      );
+    _ultima = null;
+    if (!_suAndroid) return;
+    await _android.invokeMethod<void>('ferma');
+    if (db.auth.currentUser == null) return;
+    try {
+      await db.rpc('togli_chiave_posizione');
+    } catch (e) {
+      debugPrint('Chiave posizione non tolta: $e');
     }
-    return const LocationSettings(
-      accuracy: LocationAccuracy.medium,
-      distanceFilter: 100,
-    );
   }
 
   static Future<void> _invia(Position p, {bool forza = false}) async {

@@ -37,7 +37,9 @@ quella segreta la incolli tu direttamente in Supabase.
 3. Cancella il codice di esempio e incolla tutto il contenuto di
    `supabase/functions/invia-push/index.ts`.
 4. Clicca **Deploy function** e aspetta il messaggio di conferma.
-   Lascia attivo "Verify JWT" (o "Enforce JWT"), se compare.
+   Dalla versione 1.6.1 spegni "Verify JWT" (o "Enforce JWT"): si può segnalare
+   un negozio anche senza account. Chi chiama per promozioni e sospensioni lo
+   controlla la funzione stessa.
 
 Fatto questo, ti preparo l'APK con il tuo `google-services.json`.
 
@@ -52,6 +54,9 @@ Fatto questo, ti preparo l'APK con il tuo `google-services.json`.
 - Il negoziante invia una promozione: il database sceglie le persone (come prima),
   poi l'app chiama la funzione `invia-push`, che manda la notifica a ogni telefono,
   anche ad app chiusa. Ogni promozione manda le push una volta sola.
+- Con le promozioni «a tempo» (dalla 1.7.0) è il database a chiamare `invia-push`,
+  quando un cliente entra nel raggio. Serve l'estensione `pg_net`, che accende
+  `supabase/12_promo_graduale.sql`.
 - Se l'utente spegne "Ricevi notifiche" nel Profilo, la posizione smette di
   aggiornarsi. Se esce dall'account, il telefono non riceve più le sue promozioni.
 - Nella versione web (browser) le push non ci sono: arrivano solo sull'app Android.

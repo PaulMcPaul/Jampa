@@ -1,18 +1,36 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
+import '../push.dart';
 import 'accesso.dart';
 import 'foto.dart';
 import 'negoziante.dart';
 
 /// Area amministratore: negozi, account e impostazioni.
 /// Le funzioni e le regole del database controllano che chi le usa sia admin.
-class AdminPage extends StatelessWidget {
+class AdminPage extends StatefulWidget {
   const AdminPage({super.key});
 
   @override
+  State<AdminPage> createState() => _AdminPageState();
+}
+
+class _AdminPageState extends State<AdminPage> {
+  // Aperta da una notifica: si parte dalle segnalazioni.
+  final _scheda = Push.apriSegnalazioni ? 2 : 0;
+
+  @override
+  void initState() {
+    super.initState();
+    Push.apriSegnalazioni = false;
+    Push.registra(admin: true);
+  }
+
+  @override
   Widget build(BuildContext context) => DefaultTabController(
-    length: 3,
+    length: 4,
+    initialIndex: _scheda,
     child: Scaffold(
       appBar: AppBar(
         title: const Text('Amministrazione'),
@@ -20,15 +38,22 @@ class AdminPage extends StatelessWidget {
         bottom: const TabBar(
           labelColor: Colors.white,
           unselectedLabelColor: Colors.white70,
+          isScrollable: true,
           tabs: [
             Tab(text: 'Negozi'),
             Tab(text: 'Account'),
+            Tab(text: 'Segnalazioni'),
             Tab(text: 'Impostazioni'),
           ],
         ),
       ),
       body: const TabBarView(
-        children: [_ElencoNegozi(), _ElencoAccount(), _Impostazioni()],
+        children: [
+          _ElencoNegozi(),
+          _ElencoAccount(),
+          _Segnalazioni(),
+          _Impostazioni(),
+        ],
       ),
     ),
   );
@@ -60,6 +85,97 @@ Future<bool> _conferma(BuildContext context, String testo, String si) async =>
       ),
     ) ==
     true;
+
+/// Chiede il motivo e sospende un negozio o un account, poi manda la mail
+/// standard al titolare. Restituisce false se si annulla.
+Future<bool> _sospendiConMotivo(
+  BuildContext context, {
+  required String tabella,
+  required String id,
+  required String titolo,
+  required String spiegazione,
+}) async {
+  final testo = TextEditingController();
+  final motivo = await showDialog<String>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, aggiorna) => AlertDialog(
+        title: Text(titolo),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(spiegazione),
+              TextField(
+                controller: testo,
+                maxLength: 500,
+                minLines: 2,
+                maxLines: 5,
+                onChanged: (_) => aggiorna(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Motivo (arriva anche per email)',
+                  helperText: 'Che cosa è successo e quale regola viola',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annulla'),
+          ),
+          FilledButton(
+            onPressed: testo.text.trim().isEmpty
+                ? null
+                : () => Navigator.pop(ctx, testo.text.trim()),
+            child: const Text('Sospendi'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (motivo == null) return false;
+  await db.rpc(
+    'admin_sospendi',
+    params: {
+      'p_tabella': tabella,
+      'p_id': id,
+      'p_sospeso': true,
+      'p_motivo': motivo,
+    },
+  );
+  final inviata = await Push.mailSospensione(tabella, id);
+  avvisoGlobale(
+    inviata
+        ? 'Sospeso. Mail con il motivo inviata al titolare.'
+        : 'Sospeso, ma la mail non è partita: scrivi tu al titolare.',
+  );
+  return true;
+}
+
+/// Prepara nella posta dell'amministratore una mail al titolare.
+Future<void> _scrivi(
+  BuildContext context, {
+  required String email,
+  required String cosa,
+  required String? motivo,
+}) async {
+  var aperta = false;
+  try {
+    aperta = await launchUrl(
+      Uri.parse(
+        'mailto:$email?subject=${Uri.encodeComponent('Jampa: $cosa sospeso')}'
+        '&body=${Uri.encodeComponent('Buongiorno,\n$cosa su Jampa è sospeso.'
+        '\n\nMotivo: ${motivo ?? ''}\n\nJampa')}',
+      ),
+    );
+  } catch (e) {
+    debugPrint('Posta non aperta: $e');
+  }
+  if (!aperta && context.mounted) avviso(context, 'Scrivi a $email');
+}
 
 /// Toglie dallo spazio foto i file indicati (a gruppi di 100).
 Future<void> _togliFoto(List<String> percorsi) async {
@@ -284,7 +400,8 @@ class _AdminNegozioPageState extends State<AdminNegozioPage> {
           .from('negozi')
           .select(
             'id, proprietario_id, nome, titolare, email, telefono, categoria_id, '
-            'indirizzo, comune, provincia, regione, lat, lng, sospeso, creato_il',
+            'indirizzo, comune, provincia, regione, lat, lng, sospeso, creato_il, '
+            'sospeso_il, motivo_sospensione, profili!proprietario_id(email)',
           )
           .eq('id', widget.negozioId)
           .single();
@@ -312,14 +429,28 @@ class _AdminNegozioPageState extends State<AdminNegozioPage> {
 
   Future<void> _sospendi() async {
     try {
-      await db.rpc(
-        'admin_sospendi',
-        params: {
-          'p_tabella': 'negozi',
-          'p_id': widget.negozioId,
-          'p_sospeso': _negozio!['sospeso'] != true,
-        },
-      );
+      if (_negozio!['sospeso'] == true) {
+        await db.rpc(
+          'admin_sospendi',
+          params: {
+            'p_tabella': 'negozi',
+            'p_id': widget.negozioId,
+            'p_sospeso': false,
+          },
+        );
+        avvisoGlobale('Negozio riattivato: è di nuovo visibile');
+      } else if (!await _sospendiConMotivo(
+        context,
+        tabella: 'negozi',
+        id: widget.negozioId,
+        titolo: 'Sospendi negozio',
+        spiegazione:
+            'Non sarà più visibile ai clienti e non potrà inviare promozioni '
+            'né comprare crediti. Non si cancella nulla: puoi riattivarlo '
+            'quando vuoi.',
+      )) {
+        return;
+      }
       await _carica();
     } catch (e) {
       if (mounted) avviso(context, e);
@@ -413,53 +544,75 @@ class _AdminNegozioPageState extends State<AdminNegozioPage> {
             ],
           ),
         ),
-        body: TabBarView(
+        body: Column(
           children: [
-            DatiNegozio(key: ValueKey(n), negozio: n, onSalvato: _carica),
-            ListView(
-              padding: const EdgeInsets.all(12),
-              children: [
-                _ImpostaValore(
-                  etichetta: 'crediti',
-                  attuale: _crediti,
-                  onImposta: (v, nota) async {
-                    await db.rpc(
-                      'admin_imposta_crediti',
-                      params: {
-                        'p_negozio': widget.negozioId,
-                        'p_crediti': v,
-                        'p_nota': nota,
-                      },
-                    );
-                    await _carica();
-                  },
-                ),
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(4, 16, 4, 4),
-                  child: Text(
-                    'Movimenti',
-                    style: TextStyle(fontWeight: FontWeight.bold),
+            if (sospeso)
+              AvvisoSospeso(
+                negozio: n,
+                azione: TextButton.icon(
+                  onPressed: () => _scrivi(
+                    context,
+                    email: n['profili']?['email'] ?? n['email'] ?? '',
+                    cosa: 'il negozio «${n['nome']}»',
+                    motivo: n['motivo_sospensione'],
                   ),
+                  icon: const Icon(Icons.mail_outline),
+                  label: const Text('Scrivi al negoziante'),
                 ),
-                for (final m in _movimenti)
-                  ListTile(
-                    dense: true,
-                    title: Text(m['nota'] ?? m['tipo']),
-                    subtitle: Text('${_data(m['creato_il'])} · ${m['tipo']}'),
-                    trailing: Text(
-                      '${(m['crediti'] as int) > 0 ? '+' : ''}${m['crediti']}',
-                      style: TextStyle(
-                        color: (m['crediti'] as int) < 0
-                            ? Colors.red
-                            : Colors.green,
-                        fontWeight: FontWeight.bold,
+              ),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  DatiNegozio(key: ValueKey(n), negozio: n, onSalvato: _carica),
+                  ListView(
+                    padding: const EdgeInsets.all(12),
+                    children: [
+                      _ImpostaValore(
+                        etichetta: 'crediti',
+                        attuale: _crediti,
+                        onImposta: (v, nota) async {
+                          await db.rpc(
+                            'admin_imposta_crediti',
+                            params: {
+                              'p_negozio': widget.negozioId,
+                              'p_crediti': v,
+                              'p_nota': nota,
+                            },
+                          );
+                          await _carica();
+                        },
                       ),
-                    ),
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(4, 16, 4, 4),
+                        child: Text(
+                          'Movimenti',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      for (final m in _movimenti)
+                        ListTile(
+                          dense: true,
+                          title: Text(m['nota'] ?? m['tipo']),
+                          subtitle: Text(
+                            '${_data(m['creato_il'])} · ${m['tipo']}',
+                          ),
+                          trailing: Text(
+                            '${(m['crediti'] as int) > 0 ? '+' : ''}${m['crediti']}',
+                            style: TextStyle(
+                              color: (m['crediti'] as int) < 0
+                                  ? Colors.red
+                                  : Colors.green,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-              ],
+                  ProdottiNegozio(negozioId: widget.negozioId),
+                  StoricoPromozioni(negozioId: widget.negozioId, admin: true),
+                ],
+              ),
             ),
-            ProdottiNegozio(negozioId: widget.negozioId),
-            StoricoPromozioni(negozioId: widget.negozioId, admin: true),
           ],
         ),
       ),
@@ -622,7 +775,10 @@ class _AdminAccountPageState extends State<AdminAccountPage> {
     try {
       final p = await db
           .from('profili')
-          .select('id, nome, email, ruolo, sospeso, creato_il')
+          .select(
+            'id, nome, email, ruolo, sospeso, creato_il, sospeso_il, '
+            'motivo_sospensione',
+          )
           .eq('id', widget.profiloId)
           .single();
       final m = await db
@@ -663,6 +819,36 @@ class _AdminAccountPageState extends State<AdminAccountPage> {
     try {
       await fai();
       if (ok != null && mounted) avviso(context, ok);
+      await _carica();
+    } catch (e) {
+      if (mounted) avviso(context, e);
+    }
+  }
+
+  Future<void> _sospendi() async {
+    try {
+      if (_profilo!['sospeso'] == true) {
+        await db.rpc(
+          'admin_sospendi',
+          params: {
+            'p_tabella': 'profili',
+            'p_id': widget.profiloId,
+            'p_sospeso': false,
+          },
+        );
+        avvisoGlobale('Account riattivato');
+      } else if (!await _sospendiConMotivo(
+        context,
+        tabella: 'profili',
+        id: widget.profiloId,
+        titolo: 'Sospendi account',
+        spiegazione:
+            'Non potrà più entrare in Jampa finché non lo riattivi.'
+            '${_negozi.isEmpty ? '' : ' Il suo negozio resta visibile: per '
+                      'nasconderlo sospendi anche il negozio.'}',
+      )) {
+        return;
+      }
       await _carica();
     } catch (e) {
       if (mounted) avviso(context, e);
@@ -715,17 +901,7 @@ class _AdminAccountPageState extends State<AdminAccountPage> {
             IconButton(
               tooltip: sospeso ? 'Riattiva account' : 'Sospendi account',
               icon: Icon(sospeso ? Icons.play_arrow : Icons.block),
-              onPressed: () => _azione(
-                () => db.rpc(
-                  'admin_sospendi',
-                  params: {
-                    'p_tabella': 'profili',
-                    'p_id': widget.profiloId,
-                    'p_sospeso': !sospeso,
-                  },
-                ),
-                sospeso ? 'Account riattivato' : 'Account sospeso',
-              ),
+              onPressed: _sospendi,
             ),
           if (!_sonoIo)
             IconButton(
@@ -739,11 +915,15 @@ class _AdminAccountPageState extends State<AdminAccountPage> {
         padding: const EdgeInsets.all(16),
         children: [
           if (sospeso)
-            const Card(
-              color: Color(0xFFFFEBEE),
+            Card(
+              color: const Color(0xFFFFEBEE),
               child: Padding(
-                padding: EdgeInsets.all(12),
-                child: Text('Account SOSPESO: non può entrare nell\'app.'),
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  'Account SOSPESO${p['sospeso_il'] == null ? '' : ' dal ${_data(p['sospeso_il'])}'}: '
+                  'non può entrare nell\'app.'
+                  '${p['motivo_sospensione'] == null ? '' : '\nMotivo: ${p['motivo_sospensione']}'}',
+                ),
               ),
             ),
           Text('Iscritto il ${_data(p['creato_il'])}'),
@@ -874,6 +1054,183 @@ class _AdminAccountPageState extends State<AdminAccountPage> {
       ),
     );
   }
+}
+
+// ----------------------------------------------------------------- Segnalazioni
+const _esiti = [
+  'Contenuto rimosso',
+  'Avviso al negozio',
+  'Negozio sospeso',
+  'Negozio eliminato',
+  'Nessuna violazione',
+];
+
+/// Segnalazioni arrivate con il tasto «Segnala»: da gestire e storico.
+class _Segnalazioni extends StatefulWidget {
+  const _Segnalazioni();
+
+  @override
+  State<_Segnalazioni> createState() => _SegnalazioniState();
+}
+
+class _SegnalazioniState extends State<_Segnalazioni> {
+  List<Map<String, dynamic>>? _lista;
+  bool _storico = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Push.arrivate.addListener(_carica);
+    _carica();
+  }
+
+  @override
+  void dispose() {
+    Push.arrivate.removeListener(_carica);
+    super.dispose();
+  }
+
+  Future<void> _carica() async {
+    final storico = _storico;
+    try {
+      final tutte = db
+          .from('segnalazioni')
+          .select(
+            'id, negozio_id, negozio_nome, cosa, motivo, testo, email, '
+            'creata_il, gestita_il, esito, profili(nome, email)',
+          );
+      final r = await (storico
+          ? tutte
+                .not('gestita_il', 'is', null)
+                .order('gestita_il', ascending: false)
+                .limit(500)
+          : tutte
+                .isFilter('gestita_il', null)
+                .order('creata_il', ascending: false)
+                .limit(500));
+      if (mounted && storico == _storico) {
+        setState(() => _lista = List<Map<String, dynamic>>.from(r));
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _lista ??= []);
+        avviso(context, e);
+      }
+    }
+  }
+
+  /// Con un esito passa nello storico; con null torna da gestire.
+  Future<void> _salva(Map<String, dynamic> s, String? esito) async {
+    try {
+      await db.rpc(
+        'admin_segnalazione_gestita',
+        params: {'p_id': s['id'], 'p_esito': esito},
+      );
+      await _carica();
+    } catch (e) {
+      if (mounted) avviso(context, e);
+    }
+  }
+
+  Future<void> _chiudi(Map<String, dynamic> s) async {
+    final esito = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Com\'è finita?'),
+        children: [
+          for (final e in _esiti)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, e),
+              child: Text(e),
+            ),
+        ],
+      ),
+    );
+    if (esito != null) await _salva(s, esito);
+  }
+
+  Widget _riga(Map<String, dynamic> s) {
+    final autore = s['profili'] as Map?;
+    final email = autore?['email'] ?? s['email'];
+    return ListTile(
+      leading: Icon(Icons.flag, color: _storico ? Colors.grey : Colors.red),
+      title: Text('${s['negozio_nome'] ?? 'Negozio'}: ${s['motivo']}'),
+      subtitle: Text(
+        [
+          if (s['cosa'] != null) s['cosa'],
+          if (s['testo'] != null) s['testo'],
+          'Ricevuta il ${_data(s['creata_il'])}',
+          if (email != null) 'Da $email',
+          if (_storico) 'Chiusa il ${_data(s['gestita_il'])}: ${s['esito']}',
+          if (s['negozio_id'] == null) 'Il negozio non esiste più',
+        ].join('\n'),
+      ),
+      trailing: _storico
+          ? TextButton(
+              onPressed: () => _salva(s, null),
+              child: const Text('Riapri'),
+            )
+          : TextButton(
+              onPressed: () => _chiudi(s),
+              child: const Text('Chiudi'),
+            ),
+      onTap: s['negozio_id'] == null
+          ? null
+          : () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => AdminNegozioPage(negozioId: s['negozio_id']),
+                ),
+              );
+              _carica();
+            },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Padding(
+        padding: const EdgeInsets.all(12),
+        child: SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: false, label: Text('Da gestire')),
+            ButtonSegment(value: true, label: Text('Storico')),
+          ],
+          selected: {_storico},
+          onSelectionChanged: (v) {
+            setState(() {
+              _storico = v.first;
+              _lista = null;
+            });
+            _carica();
+          },
+        ),
+      ),
+      Expanded(
+        child: _lista == null
+            ? const Center(child: CircularProgressIndicator())
+            : RefreshIndicator(
+                onRefresh: _carica,
+                child: ListView(
+                  children: [
+                    if (_lista!.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Text(
+                          _storico
+                              ? 'Nessuna segnalazione chiusa'
+                              : 'Nessuna segnalazione da gestire',
+                        ),
+                      ),
+                    for (final s in _lista!) _riga(s),
+                  ],
+                ),
+              ),
+      ),
+    ],
+  );
 }
 
 // ----------------------------------------------------------------- Impostazioni

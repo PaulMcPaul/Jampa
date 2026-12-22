@@ -9,6 +9,7 @@ import '../push.dart';
 import 'accesso.dart';
 import 'foto.dart';
 import 'negozio.dart';
+import 'segnala.dart';
 
 class UtentePage extends StatefulWidget {
   const UtentePage({super.key});
@@ -110,12 +111,22 @@ class _RicevuteState extends State<_Ricevute> {
         .from('notifiche')
         .select(
           'id, stato, codice_qr, acquisto_il, creata_il, '
-          'promozioni(titolo, testo, sconto, foto, annullata, '
-          'negozi(id, nome, telefono, lat, lng))',
+          // inner: i negozi sospesi non si vedono, e nemmeno le loro promozioni
+          'promozioni!inner(id, titolo, testo, sconto, foto, annullata, scade_il, '
+          'negozi!inner(id, nome, telefono, lat, lng))',
         )
         .eq('utente_id', db.auth.currentUser!.id)
         .order('creata_il', ascending: false);
     if (mounted) setState(() => _lista = List<Map<String, dynamic>>.from(r));
+  }
+
+  static DateTime _fine(Map p) => DateTime.parse(p['scade_il']).toLocal();
+
+  static bool _scaduta(Map p) => !_fine(p).isAfter(DateTime.now());
+
+  static String _scadenza(Map p) {
+    final d = _fine(p);
+    return '${d.day}/${d.month}/${d.year}';
   }
 
   Future<void> _apri(Map<String, dynamic> n) async {
@@ -139,7 +150,7 @@ class _RicevuteState extends State<_Ricevute> {
                     child: Image.network(
                       urlFoto(p['foto']),
                       height: 180,
-                      fit: BoxFit.cover,
+                      fit: BoxFit.contain,
                       errorBuilder: (_, _, _) => const SizedBox.shrink(),
                     ),
                   ),
@@ -148,6 +159,7 @@ class _RicevuteState extends State<_Ricevute> {
                 '${s['nome']}${p['sconto'] != null ? ' · -${p['sconto']}%' : ''}',
               ),
               if (p['testo'] != null) Text(p['testo']),
+              Text('Valida fino al ${_scadenza(p)}'),
               const SizedBox(height: 16),
               const Text('Mostra questo QR in cassa: guadagni 10 punti.'),
               SizedBox(
@@ -161,6 +173,15 @@ class _RicevuteState extends State<_Ricevute> {
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
                 ),
+              ),
+              TextButton(
+                onPressed: () => segnala(
+                  ctx,
+                  negozioId: s['id'] as String,
+                  promozioneId: p['id'] as String?,
+                  cosa: 'la promozione',
+                ),
+                child: const Text('Segnala', style: TextStyle(fontSize: 12)),
               ),
             ],
           ),
@@ -243,11 +264,17 @@ class _RicevuteState extends State<_Ricevute> {
                           : FontWeight.normal,
                     ),
                   ),
-                  subtitle: Text(n['promozioni']['negozi']['nome']),
+                  subtitle: Text(
+                    '${n['promozioni']['negozi']['nome']}\n'
+                    '${_scaduta(n['promozioni']) ? 'Scaduta il' : 'Valida fino al'} '
+                    '${_scadenza(n['promozioni'])}',
+                  ),
                   trailing: n['acquisto_il'] != null
                       ? const Text('+10 punti')
                       : null,
-                  enabled: n['promozioni']['annullata'] != true,
+                  enabled:
+                      n['promozioni']['annullata'] != true &&
+                      !_scaduta(n['promozioni']),
                   onTap: () => _apri(n),
                 ),
             ],
@@ -282,13 +309,19 @@ class _Punti extends StatelessWidget {
             '1 punto quando apri una notifica (max 5 al giorno), 10 quando compri con il QR.',
           ),
           const SizedBox(height: 24),
+          if (premi.isNotEmpty) ...[
+            const Text(
+              'Premi',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const Text('In arrivo, non ancora richiedibili'),
+          ],
+          // Sempre con il lucchetto: i premi non si possono ancora ritirare.
           for (final p in premi)
             ListTile(
               title: Text(p['nome']),
               trailing: Text('${p['punti']} punti'),
-              leading: Icon(
-                saldo >= p['punti'] ? Icons.card_giftcard : Icons.lock_outline,
-              ),
+              leading: const Icon(Icons.lock_outline),
             ),
         ],
       );
@@ -308,6 +341,7 @@ class _PreferenzeState extends State<_Preferenze> {
   Map<String, dynamic>? _pref;
   List<Map<String, dynamic>> _categorie = [];
   Set<int> _scelte = {};
+  bool _soloAperta = false; // Android senza «Consenti sempre»
 
   String get _io => db.auth.currentUser!.id;
 
@@ -328,8 +362,10 @@ class _PreferenzeState extends State<_Preferenze> {
         .from('categorie_utente')
         .select('categoria_id')
         .eq('utente_id', _io);
+    final soloAperta = await Posizione.daProporreSempre(insisti: true);
     if (mounted) {
       setState(() {
+        _soloAperta = soloAperta;
         // Se manca la riga (account cambiato a mano) mostriamo i valori di partenza.
         _pref =
             pref ??
@@ -349,6 +385,30 @@ class _PreferenzeState extends State<_Preferenze> {
     setState(() => _pref!.addAll(cambi));
     try {
       await db.from('preferenze_utente').update(cambi).eq('utente_id', _io);
+    } catch (e) {
+      if (mounted) avviso(context, e);
+    }
+  }
+
+  /// Accende le promozioni vicine (avviso, permessi, notifiche, posizione).
+  Future<void> _accendi() async {
+    if (!await avvisoPosizione(context, insisti: true)) return;
+    if (_pref!['notifiche'] != true) await _salva({'notifiche': true});
+    try {
+      await Push.registra();
+      await Posizione.avvia(insisti: true);
+    } catch (e) {
+      if (mounted) avviso(context, e);
+    }
+    final soloAperta = await Posizione.daProporreSempre(insisti: true);
+    if (mounted) setState(() => _soloAperta = soloAperta);
+  }
+
+  Future<void> _spegni() async {
+    await _salva({'notifiche': false});
+    try {
+      await Posizione.ferma();
+      await Push.cancella();
     } catch (e) {
       if (mounted) avviso(context, e);
     }
@@ -392,27 +452,23 @@ class _PreferenzeState extends State<_Preferenze> {
         SwitchListTile(
           title: const Text('Ricevi notifiche'),
           subtitle: const Text(
-            'Jampa usa la posizione anche con l\'app in secondo piano, '
-            'per avvisarti delle promozioni vicine. Spegnendo, la posizione '
-            'salvata viene cancellata subito.',
+            'Jampa usa la posizione, anche con l\'app chiusa se scegli '
+            '«Consenti sempre», per avvisarti delle promozioni vicine. '
+            'Spegnendo, la posizione salvata viene cancellata subito.',
           ),
           value: p['notifiche'] == true,
-          onChanged: (v) async {
-            if (v && !await avvisoPosizione(context)) return;
-            await _salva({'notifiche': v});
-            try {
-              if (v) {
-                await Push.registra();
-                await Posizione.avvia();
-              } else {
-                await Posizione.ferma();
-                await Push.cancella();
-              }
-            } catch (e) {
-              if (context.mounted) avviso(context, e);
-            }
-          },
+          onChanged: (v) => v ? _accendi() : _spegni(),
         ),
+        if (p['notifiche'] == true && _soloAperta)
+          ListTile(
+            leading: const Icon(Icons.info_outline),
+            title: const Text('Ora le ricevi solo se apri Jampa spesso'),
+            subtitle: const Text(
+              'Per riceverle anche con l\'app chiusa tocca qui e scegli '
+              '«Consenti sempre».',
+            ),
+            onTap: _accendi,
+          ),
         ListTile(
           title: const Text('Orario'),
           subtitle: Text(

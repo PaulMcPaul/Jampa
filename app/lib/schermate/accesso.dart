@@ -29,10 +29,9 @@ class _AccessoPageState extends State<AccessoPage> {
   bool _vedi = false;
   bool _attendi = false;
   bool _accetto = false; // età e informativa (obbligatorio)
+  bool _termini = false; // termini d'uso (obbligatorio)
+  bool _articoli = false; // articoli approvati a parte, solo negozianti
   bool _promozioni = false; // consenso facoltativo, solo clienti
-
-  int get _eta =>
-      widget.ruolo == 'negoziante' ? etaMinimaNegozianti : etaMinimaClienti;
 
   @override
   void initState() {
@@ -53,8 +52,11 @@ class _AccessoPageState extends State<AccessoPage> {
       return 'Le due password non sono uguali: riscrivile';
     }
     if (!_accetto) {
-      return 'Per registrarti conferma di avere almeno $_eta anni e di aver '
+      return 'Per registrarti conferma di avere almeno $etaMinima anni e di aver '
           'letto l\'informativa privacy';
+    }
+    if (!_termini || (widget.ruolo == 'negoziante' && !_articoli)) {
+      return 'Per registrarti devi accettare i termini d\'uso';
     }
     return null;
   }
@@ -77,6 +79,7 @@ class _AccessoPageState extends State<AccessoPage> {
             'ruolo': widget.ruolo,
             'nome': _nome.text.trim(),
             'informativa': informativaVersione,
+            'termini': terminiVersione,
             if (widget.ruolo == 'utente') 'promozioni': _promozioni,
           },
         );
@@ -123,7 +126,7 @@ class _AccessoPageState extends State<AccessoPage> {
   Future<void> _entra() async {
     final profilo = await db
         .from('profili')
-        .select('ruolo, sospeso, informativa_versione')
+        .select('ruolo, sospeso, informativa_versione, termini_versione')
         .eq('id', db.auth.currentUser!.id)
         .single();
     if (!mounted) return;
@@ -134,13 +137,16 @@ class _AccessoPageState extends State<AccessoPage> {
       await db.auth.signOut();
       return;
     }
-    final accettata = await controllaInformativa(
+    final accettata = await controllaDocumenti(
       context,
       profilo['ruolo'] as String,
-      profilo['informativa_versione'] as String?,
+      informativa: profilo['informativa_versione'] as String?,
+      termini: profilo['termini_versione'] as String?,
     );
     if (!mounted) return;
     if (!accettata) {
+      // Dalla richiesta si può anche eliminare l'account: allora è già uscito.
+      if (db.auth.currentUser == null) return;
       await Posizione.ferma();
       await Push.cancella();
       await db.auth.signOut();
@@ -214,13 +220,28 @@ class _AccessoPageState extends State<AccessoPage> {
               onChanged: (v) => setState(() => _accetto = v == true),
               title: Text(
                 widget.ruolo == 'negoziante'
-                    ? 'Ho almeno $_eta anni, agisco per conto del negozio e '
+                    ? 'Ho almeno $etaMinima anni, agisco per conto del negozio e '
                           'ho letto l\'informativa privacy. Nome, indirizzo, '
                           'telefono e foto del negozio saranno visibili a '
                           'tutti gli utenti di Jampa.'
-                    : 'Ho almeno $_eta anni e ho letto l\'informativa privacy',
+                    : 'Ho almeno $etaMinima anni e ho letto l\'informativa privacy',
               ),
             ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _termini,
+              onChanged: (v) => setState(() => _termini = v == true),
+              title: const Text('Accetto i termini d\'uso'),
+            ),
+            if (widget.ruolo == 'negoziante')
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _articoli,
+                onChanged: (v) => setState(() => _articoli = v == true),
+                title: const Text(articoliNegozianti),
+              ),
             if (widget.ruolo == 'utente')
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
@@ -236,12 +257,17 @@ class _AccessoPageState extends State<AccessoPage> {
                   'Puoi cambiare idea quando vuoi dal Profilo',
                 ),
               ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: () => apriInformativa(context),
-                child: const Text('Leggi l\'informativa privacy'),
-              ),
+            Wrap(
+              children: [
+                TextButton(
+                  onPressed: () => apriInformativa(context),
+                  child: const Text('Leggi l\'informativa privacy'),
+                ),
+                TextButton(
+                  onPressed: () => apriTermini(context),
+                  child: const Text('Leggi i termini d\'uso'),
+                ),
+              ],
             ),
           ],
           const SizedBox(height: 24),

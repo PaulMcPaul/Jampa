@@ -9,6 +9,8 @@
 - `supabase/07_admin.sql`: pannello amministratore completo (crediti e punti a valore libero, elenchi, eliminazione account, foto). Già dentro `01_schema.sql`.
 - `supabase/08_pagamenti.sql`, `supabase/functions/crea-pagamento/` e `supabase/functions/stripe-webhook/`: pagamento dei crediti con Stripe. Passi da fare in `PAGAMENTI.md`. Lo SQL è già dentro `01_schema.sql`.
 - `supabase/09_permessi_server.sql`: permessi per le funzioni del server. Già dentro `01_schema.sql`.
+- `supabase/11_play_store.sql`: regole di Google Play (posizione ad app chiusa, termini accettati, segnalazioni, blocco negozi). Già dentro `01_schema.sql`. Il file 10 non va rilanciato dopo l'11.
+- `supabase/12_promo_graduale.sql`: promozioni «sul momento» e «a tempo», con tetto di notifiche. Va lanciato dopo l'11 (che poi non va più rilanciato). Già dentro `01_schema.sql`.
 - `EMAIL.md`: mail di conferma account e password dimenticata, passi da fare in Supabase.
 - APK e versione web non sono nel repository: si compilano da `app/` (vedi `app/README.md`).
 - `app/`: l'app Flutter (Android + browser). Istruzioni in `app/README.md`.
@@ -38,6 +40,7 @@ Non serve e non va mai condivisa la chiave **secret / service_role**.
 - Crediti e punti si cambiano solo tramite le funzioni del database (inviare una promozione, scansionare un QR, aprire una notifica): nessuno può scriverseli da solo.
 - La posizione dell'utente la vede solo lui; ai negozi arriva solo il numero di persone vicine.
 - Il saldo crediti di un negozio lo vede solo il proprietario.
+- Il codice QR di una promozione lo vede solo il cliente che l'ha ricevuta. Non si registra se la promozione è scaduta o annullata, o se il negozio è sospeso.
 - Nessuno può registrarsi come amministratore: si nomina dall'editor SQL.
 - Le foto si leggono da tutti, ma ognuno carica solo nella sua cartella.
 
@@ -48,7 +51,25 @@ Non serve e non va mai condivisa la chiave **secret / service_role**.
 ## Privacy e passaggi (versione 1.5.0)
 
 - Lancia `supabase/10_privacy_passaggi.sql` nell'editor SQL (è anche dentro `01_schema.sql`): deve dire "tutto a posto".
-- Età minima e versione dell'informativa sono in `app/lib/config.dart` (`etaMinimaClienti`, `etaMinimaNegozianti`, `informativaVersione`). Cambiando la versione, a tutti viene chiesto di accettarla di nuovo.
+- Età minima e versione dell'informativa sono in `app/lib/config.dart` (`etaMinima`, 18 anni per tutti dalla 1.6.1, e `informativaVersione`). Cambiando la versione, a tutti viene chiesto di accettarla di nuovo.
 - L'informativa del sito sta in `app/web/privacy/index.html` e si apre su https://jampa.it/privacy. È provvisoria: i dati del titolare sono ancora xxx.
 - La posizione si cancella quando il cliente spegne «Ricevi notifiche» e comunque dopo 24 ore senza aggiornamenti.
 - I passaggi vicino ai negozi sono solo numeri per giorno e distanza (500 m, 1 km, 3 km): non si salva chi è passato.
+
+## Google Play, segnalazioni e sospensioni (versione 1.6.1)
+
+- **Prima** di installare l'app o caricare il sito nuovi lancia `supabase/11_play_store.sql` nell'editor SQL: deve dire "tutto a posto". Senza, non si riesce a entrare.
+- Con l'app chiusa la posizione arriva circa ogni 15 minuti, solo se il cliente sceglie «Consenti sempre» (`PosizioneSfondo.kt`). La notifica fissa non c'è più: Google Play non la ammette per cercare i negozi vicini.
+- «Segnala» è nella pagina del negozio, sui prodotti e nelle promozioni; le segnalazioni si leggono in Accesso amministratore > Segnalazioni. «Blocca negozio» ferma le sue promozioni per quel cliente.
+- Ogni segnalazione manda una notifica ai telefoni su cui è entrato un amministratore (tabella `telefoni_admin`, funzione `invia-push` con "Verify JWT" spento). Le segnalazioni chiuse restano nello Storico per 24 mesi, anche se il negozio viene eliminato.
+- Sospendendo un negozio o un account si scrive il motivo: il negoziante lo legge nella sua pagina e riceve una mail da noreply@jampa.it. Servono i segreti `RESEND_API_KEY` ed `EMAIL_ASSISTENZA` (dove arrivano le risposte).
+- Termini d'uso in `app/web/termini/index.html` (https://jampa.it/termini), versione in `app/lib/config.dart` (`terminiVersione`): cambiandola, a tutti viene chiesto di accettarli di nuovo.
+- Pagina per eliminare l'account chiesta da Google: https://jampa.it/elimina-account.
+- File per Google Play: `flutter build appbundle --release` (con `android/key.properties` e la firma).
+
+## Promozioni sul momento e a tempo (versione 1.7.0)
+- **Prima** del sito e dell'app nuovi lancia `supabase/11_play_store.sql` e poi `supabase/12_promo_graduale.sql`; ripubblica anche la funzione `invia-push`.
+- **Sul momento**: parte subito, una volta, verso tutti quelli in zona (raggio, comune, provincia, regione, tutta Italia). Scala i crediti delle persone raggiunte.
+- **A tempo**: arriva a chi si trova o passa entro il raggio (200 m - 3 km), una volta a persona, fino al tetto scelto o alla data «Valida fino al». Il tetto si scala subito come riserva; quello che avanza torna nel saldo alla scadenza o se la promozione viene annullata.
+- La consegna parte a ogni posizione salvata (`_salva_posizione`): il database crea la notifica e sveglia `invia-push` con l'estensione `pg_net`. L'indirizzo della funzione è scritto in `_sveglia_push()`: va cambiato se cambia il progetto Supabase.
+- Una promozione scaduta si chiude quando il negoziante apre la sua pagina o quando arriva una posizione qualsiasi.

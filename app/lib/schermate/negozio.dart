@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../main.dart';
 import 'foto.dart';
 import 'mappa.dart';
+import 'segnala.dart';
 
 /// Posizione del telefono adesso (chiede il permesso se serve).
 Future<Position> posizioneAttuale() async {
@@ -56,32 +57,27 @@ Future<void> portamiA(Object? lat, Object? lng) => launchUrl(
   mode: LaunchMode.externalApplication,
 );
 
-/// Computer e tablet: qui un riquadro a tutta larghezza taglierebbe le foto.
+/// Computer e tablet: qui i riquadri delle foto sono più alti e centrati.
 bool schermoLargo(BuildContext context) =>
     MediaQuery.sizeOf(context).width >= 700;
 
 /// Foto da Supabase con riquadro grigio e icona se manca o non si carica.
-/// Sul telefono e nelle miniature riempie il riquadro; sugli schermi larghi
-/// si vede intera, su fondo bianco.
+/// La foto si vede sempre intera, mai tagliata, su fondo bianco.
 Widget fotoOVuoto(String? percorso, {double? larghezza, double? altezza}) =>
-    Builder(
-      builder: (context) {
-        final vuota = percorso == null || percorso.isEmpty;
-        final intera = larghezza == null && schermoLargo(context);
-        return Container(
-          width: larghezza,
-          height: altezza,
-          color: intera && !vuota ? Colors.white : Colors.black12,
-          child: vuota
-              ? const Icon(Icons.storefront, color: Colors.black38, size: 40)
-              : Image.network(
-                  urlFoto(percorso),
-                  fit: intera ? BoxFit.contain : BoxFit.cover,
-                  errorBuilder: (_, _, _) =>
-                      const Icon(Icons.broken_image, color: Colors.black38),
-                ),
-        );
-      },
+    Container(
+      width: larghezza,
+      height: altezza,
+      color: percorso == null || percorso.isEmpty
+          ? Colors.black12
+          : Colors.white,
+      child: percorso == null || percorso.isEmpty
+          ? const Icon(Icons.storefront, color: Colors.black38, size: 40)
+          : Image.network(
+              urlFoto(percorso),
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) =>
+                  const Icon(Icons.broken_image, color: Colors.black38),
+            ),
     );
 
 // ----------------------------------------------------------------- Pagina del negozio
@@ -158,7 +154,10 @@ class _NegozioPageState extends State<NegozioPage> {
     // Sugli schermi larghi il contenuto resta al centro, largo 800 al massimo
     final margine = max(0.0, (MediaQuery.sizeOf(context).width - 800) / 2);
     return Scaffold(
-      appBar: AppBar(title: Text(n?['nome'] ?? 'Negozio')),
+      appBar: AppBar(
+        title: Text(n?['nome'] ?? 'Negozio'),
+        actions: [if (n != null) MenuNegozio(negozioId: widget.negozioId)],
+      ),
       body: n == null
           ? Center(
               child: _errore != null
@@ -170,7 +169,7 @@ class _NegozioPageState extends State<NegozioPage> {
               children: [
                 if (_foto.isNotEmpty)
                   SizedBox(
-                    height: largo ? 400 : 200,
+                    height: largo ? 400 : 260,
                     child: PageView(
                       children: [
                         for (final f in _foto) fotoOVuoto(f['percorso']),
@@ -237,7 +236,11 @@ class _NegozioPageState extends State<NegozioPage> {
                   ),
                 ),
                 for (final p in _prodotti)
-                  _SchedaProdotto(p, evidenzia: p['id'] == widget.prodottoId),
+                  _SchedaProdotto(
+                    p,
+                    negozioId: widget.negozioId,
+                    evidenzia: p['id'] == widget.prodottoId,
+                  ),
                 const SizedBox(height: 24),
               ],
             ),
@@ -246,7 +249,12 @@ class _NegozioPageState extends State<NegozioPage> {
 }
 
 class _SchedaProdotto extends StatelessWidget {
-  const _SchedaProdotto(this.p, {this.evidenzia = false});
+  const _SchedaProdotto(
+    this.p, {
+    required this.negozioId,
+    this.evidenzia = false,
+  });
+  final String negozioId;
   final Map<String, dynamic> p;
   final bool evidenzia;
 
@@ -268,7 +276,7 @@ class _SchedaProdotto extends StatelessWidget {
         children: [
           if (foto.isNotEmpty)
             SizedBox(
-              height: schermoLargo(context) ? 380 : 180,
+              height: schermoLargo(context) ? 380 : 260,
               child: PageView(
                 children: [for (final f in foto) fotoOVuoto(f['percorso'])],
               ),
@@ -287,6 +295,18 @@ class _SchedaProdotto extends StatelessWidget {
                     prezzoTesto(p['prezzo']),
                     style: const TextStyle(fontSize: 16),
                   ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => segnala(
+                context,
+                negozioId: negozioId,
+                prodottoId: p['id'] as String,
+                cosa: 'il prodotto',
+              ),
+              child: const Text('Segnala', style: TextStyle(fontSize: 12)),
+            ),
           ),
           if (foto.length > 1)
             Padding(

@@ -29,13 +29,20 @@ const jampaBlu = 0xFF3D69AA;
 
 /// Privacy: versione dell'informativa in vigore (cambiandola, a tutti gli
 /// account viene chiesto di accettarla di nuovo) e indirizzo dove si legge.
-const informativaVersione = '2026-12-22';
+const informativaVersione = '2026-12-22c';
 const informativaUrl = String.fromEnvironment(
   'INFORMATIVA_URL',
   defaultValue: 'https://jampa.it/privacy',
 );
 
-/// Età minima per registrarsi (in Italia 14 anni per dare da soli il
-/// consenso ai servizi online; i negozianti comprano crediti, quindi 18).
-const etaMinimaClienti = 14;
-const etaMinimaNegozianti = 18;
+/// Termini d'uso: come sopra, versione in vigore e indirizzo.
+const terminiVersione = '2026-12-22c';
+const terminiUrl = String.fromEnvironment(
+  'TERMINI_URL',
+  defaultValue: 'https://jampa.it/termini',
+);
+
+/// Età minima per registrarsi, clienti e negozianti: tra i negozi ci sono
+/// anche enoteche e rivenditori di alcolici. Se cambia, alza anche
+/// informativaVersione: così la conferma viene richiesta a tutti.
+const etaMinima = 18;

@@ -100,7 +100,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                     Container(
                       constraints: const BoxConstraints(maxWidth: 800),
-                      height: largo ? 460 : 250,
+                      height: largo ? 460 : 340,
                       child: _carosello.isEmpty
                           ? const Center(
                               child: Text('Presto qui i prodotti dei negozi'),

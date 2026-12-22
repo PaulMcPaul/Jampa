@@ -20,48 +20,85 @@ Future<void> apriInformativa(BuildContext context) async {
   }
 }
 
+/// Apre i termini d'uso nel browser.
+Future<void> apriTermini(BuildContext context) async {
+  try {
+    await launchUrl(
+      Uri.parse(terminiUrl),
+      mode: LaunchMode.externalApplication,
+    );
+  } catch (e) {
+    if (context.mounted) avviso(context, 'Termini non raggiungibili: $e');
+  }
+}
+
+/// Gli articoli che il negoziante approva a parte (artt. 1341-1342 c.c.).
+const articoliNegozianti =
+    'Approvo in modo specifico gli articoli C5 (rimborsi dei crediti), C10 '
+    '(sospensione e chiusura), C11 (rimborso dei costi), D2 (responsabilità) '
+    'e D3 (modifiche) dei termini';
+
 /// Avviso che Google Play chiede PRIMA del permesso di posizione.
-/// Se il permesso c'è già non mostra nulla. Restituisce true se si può
-/// procedere a chiedere il permesso e seguire la posizione.
-Future<bool> avvisoPosizione(BuildContext context) async {
+/// Se non c'è nessun permesso da chiedere non mostra nulla. Restituisce true
+/// se si può procedere a chiedere il permesso e seguire la posizione.
+Future<bool> avvisoPosizione(
+  BuildContext context, {
+  bool insisti = false,
+}) async {
+  var concessa = false;
+  var sempre = false;
   try {
     final permesso = await Geolocator.checkPermission();
-    if (permesso == LocationPermission.always ||
-        permesso == LocationPermission.whileInUse) {
-      return true;
-    }
+    concessa =
+        permesso == LocationPermission.always ||
+        permesso == LocationPermission.whileInUse;
+    sempre = await Posizione.daProporreSempre(insisti: insisti);
+    if (concessa && !sempre) return true;
   } catch (_) {
     // Se non si riesce a sapere, mostriamo comunque l'avviso.
   }
   if (!context.mounted) return false;
   const telefono =
-      'Per mandarti le promozioni dei negozi vicino a te, Jampa raccoglie la '
-      'posizione del telefono anche quando l\'app è chiusa o non la stai '
-      'usando. Finché è attiva vedrai la notifica fissa «Jampa è attiva».';
+      'Jampa raccoglie la posizione del telefono per mandarti le promozioni '
+      'dei negozi vicino a te, anche quando l\'app è chiusa o non la stai '
+      'usando. Le promozioni sono messaggi pubblicitari dei negozi.';
   const browser =
       'Per mandarti le promozioni dei negozi vicino a te, Jampa usa la '
-      'posizione del dispositivo mentre questa pagina è aperta.';
+      'posizione del dispositivo mentre questa pagina è aperta. Le promozioni '
+      'sono messaggi pubblicitari dei negozi.';
   final ok = await showDialog<bool>(
     context: context,
     barrierDismissible: false,
     builder: (ctx) => AlertDialog(
       icon: const Icon(Icons.location_on),
       title: const Text('Jampa usa la tua posizione'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(kIsWeb ? browser : telefono),
-          const SizedBox(height: 12),
-          const Text(
-            'Salviamo solo la tua ultima posizione, per al massimo 24 ore, e '
-            'non la mostriamo ai negozi. Puoi fermarla quando vuoi dal Profilo.',
-          ),
-          TextButton(
-            onPressed: () => apriInformativa(ctx),
-            child: const Text('Leggi l\'informativa privacy'),
-          ),
-        ],
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(kIsWeb ? browser : telefono),
+            const SizedBox(height: 12),
+            if (sempre) ...[
+              const Text(
+                'Per riceverle con l\'app chiusa, scegli «Consenti sempre» '
+                'nella pagina che si apre. Con «Solo mentre usi l\'app» le '
+                'ricevi solo se hai aperto Jampa da poco.',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+            ],
+            const Text(
+              'Salviamo solo la tua ultima posizione, per al massimo 24 ore, e '
+              'non la mostriamo ai negozi. Puoi fermarla quando vuoi dal '
+              'Profilo.',
+            ),
+            TextButton(
+              onPressed: () => apriInformativa(ctx),
+              child: const Text('Leggi l\'informativa privacy'),
+            ),
+          ],
+        ),
       ),
       actions: [
         TextButton(
@@ -75,66 +112,116 @@ Future<bool> avvisoPosizione(BuildContext context) async {
       ],
     ),
   );
-  return ok == true;
+  if (ok == true) return true;
+  // Con il permesso "mentre usi l'app" già dato, si continua con quello.
+  if (sempre && concessa) await Posizione.nonProporreSempre();
+  return concessa;
 }
 
-/// Al primo accesso con un'informativa nuova chiede di accettarla.
+/// Al primo accesso con un'informativa o termini nuovi chiede di accettarli.
 /// Restituisce false se la persona non accetta (allora si esce dall'account).
-Future<bool> controllaInformativa(
+Future<bool> controllaDocumenti(
   BuildContext context,
-  String ruolo,
-  String? accettata,
-) async {
-  if (ruolo == 'admin' || accettata == informativaVersione) return true;
-  final eta = ruolo == 'negoziante' ? etaMinimaNegozianti : etaMinimaClienti;
-  var spunta = false;
+  String ruolo, {
+  required String? informativa,
+  required String? termini,
+}) async {
+  final serveInformativa = informativa != informativaVersione;
+  final serveTermini = termini != terminiVersione;
+  if (ruolo == 'admin' || (!serveInformativa && !serveTermini)) return true;
+  final negoziante = ruolo == 'negoziante';
+  var letta = !serveInformativa;
+  var accettati = !serveTermini;
+  var articoli = !serveTermini || !negoziante;
   final ok = await showDialog<bool>(
     context: context,
     barrierDismissible: false,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, aggiorna) => AlertDialog(
-        title: const Text('Informativa privacy'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Abbiamo aggiornato l\'informativa sul trattamento dei dati '
-              'personali. Per continuare a usare Jampa leggila e conferma.',
-            ),
-            TextButton(
-              onPressed: () => apriInformativa(ctx),
-              child: const Text('Leggi l\'informativa privacy'),
-            ),
+      builder: (ctx, aggiorna) {
+        Widget casella(String testo, bool valore, void Function(bool) cambia) =>
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
-              value: spunta,
-              onChanged: (v) => aggiorna(() => spunta = v == true),
-              title: Text(
-                'Ho almeno $eta anni e ho letto l\'informativa privacy',
-              ),
+              value: valore,
+              onChanged: (v) => aggiorna(() => cambia(v == true)),
+              title: Text(testo),
+            );
+        return AlertDialog(
+          title: const Text('Novità su privacy e termini'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Per continuare a usare Jampa leggi i documenti aggiornati '
+                  'e conferma.',
+                ),
+                if (serveInformativa) ...[
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Jampa ora è riservata a chi ha almeno $etaMinima anni. '
+                    'Se non li hai, non puoi più usarla: puoi eliminare '
+                    'l\'account qui sotto.',
+                  ),
+                  TextButton(
+                    onPressed: () => apriInformativa(ctx),
+                    child: const Text('Leggi l\'informativa privacy'),
+                  ),
+                  casella(
+                    'Ho almeno $etaMinima anni e ho letto l\'informativa privacy',
+                    letta,
+                    (v) => letta = v,
+                  ),
+                ],
+                if (serveTermini) ...[
+                  TextButton(
+                    onPressed: () => apriTermini(ctx),
+                    child: const Text('Leggi i termini d\'uso'),
+                  ),
+                  casella(
+                    'Accetto i termini d\'uso',
+                    accettati,
+                    (v) => accettati = v,
+                  ),
+                  if (negoziante)
+                    casella(articoliNegozianti, articoli, (v) => articoli = v),
+                ],
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).push(
+                    MaterialPageRoute(builder: (_) => const PrivacyPage()),
+                  ),
+                  child: const Text('Non accetto: elimina l\'account'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Esci'),
+            ),
+            FilledButton(
+              onPressed: letta && accettati && articoli
+                  ? () => Navigator.pop(ctx, true)
+                  : null,
+              child: const Text('Continua'),
             ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Esci'),
-          ),
-          FilledButton(
-            onPressed: spunta ? () => Navigator.pop(ctx, true) : null,
-            child: const Text('Continua'),
-          ),
-        ],
-      ),
+        );
+      },
     ),
   );
   if (ok != true) return false;
-  await db.rpc(
-    'accetta_informativa',
-    params: {'p_versione': informativaVersione},
-  );
+  if (serveInformativa) {
+    await db.rpc(
+      'accetta_informativa',
+      params: {'p_versione': informativaVersione},
+    );
+  }
+  if (serveTermini) {
+    await db.rpc('accetta_termini', params: {'p_versione': terminiVersione});
+  }
   return true;
 }
 
@@ -229,6 +316,12 @@ class _PrivacyPageState extends State<PrivacyPage> {
           title: const Text('Informativa privacy'),
           subtitle: const Text('Quali dati usiamo, perché e per quanto tempo'),
           onTap: () => apriInformativa(context),
+        ),
+        ListTile(
+          leading: const Icon(Icons.gavel_outlined),
+          title: const Text('Termini d\'uso'),
+          subtitle: const Text('Le regole per clienti e negozianti'),
+          onTap: () => apriTermini(context),
         ),
         const ListTile(
           leading: Icon(Icons.location_off_outlined),
