@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../config.dart';
 import '../main.dart';
 import '../posizione.dart';
+import '../privacy.dart';
 import '../push.dart';
 import 'admin.dart';
 import 'negoziante.dart';
@@ -26,6 +28,11 @@ class _AccessoPageState extends State<AccessoPage> {
   bool _registrazione = false;
   bool _vedi = false;
   bool _attendi = false;
+  bool _accetto = false; // età e informativa (obbligatorio)
+  bool _promozioni = false; // consenso facoltativo, solo clienti
+
+  int get _eta =>
+      widget.ruolo == 'negoziante' ? etaMinimaNegozianti : etaMinimaClienti;
 
   @override
   void initState() {
@@ -45,6 +52,10 @@ class _AccessoPageState extends State<AccessoPage> {
     if (_password.text != _ripeti.text) {
       return 'Le due password non sono uguali: riscrivile';
     }
+    if (!_accetto) {
+      return 'Per registrarti conferma di avere almeno $_eta anni e di aver '
+          'letto l\'informativa privacy';
+    }
     return null;
   }
 
@@ -62,7 +73,12 @@ class _AccessoPageState extends State<AccessoPage> {
         await db.auth.signUp(
           email: _email.text.trim(),
           password: _password.text,
-          data: {'ruolo': widget.ruolo, 'nome': _nome.text.trim()},
+          data: {
+            'ruolo': widget.ruolo,
+            'nome': _nome.text.trim(),
+            'informativa': informativaVersione,
+            if (widget.ruolo == 'utente') 'promozioni': _promozioni,
+          },
         );
         if (db.auth.currentSession == null) {
           if (mounted) {
@@ -107,12 +123,24 @@ class _AccessoPageState extends State<AccessoPage> {
   Future<void> _entra() async {
     final profilo = await db
         .from('profili')
-        .select('ruolo, sospeso')
+        .select('ruolo, sospeso, informativa_versione')
         .eq('id', db.auth.currentUser!.id)
         .single();
     if (!mounted) return;
     if (profilo['sospeso'] == true) {
       avviso(context, 'Account sospeso. Scrivi all\'assistenza Jampa.');
+      await Posizione.ferma();
+      await Push.cancella();
+      await db.auth.signOut();
+      return;
+    }
+    final accettata = await controllaInformativa(
+      context,
+      profilo['ruolo'] as String,
+      profilo['informativa_versione'] as String?,
+    );
+    if (!mounted) return;
+    if (!accettata) {
       await Posizione.ferma();
       await Push.cancella();
       await db.auth.signOut();
@@ -177,6 +205,45 @@ class _AccessoPageState extends State<AccessoPage> {
                     : null,
               ),
             ),
+          if (_registrazione) ...[
+            const SizedBox(height: 16),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _accetto,
+              onChanged: (v) => setState(() => _accetto = v == true),
+              title: Text(
+                widget.ruolo == 'negoziante'
+                    ? 'Ho almeno $_eta anni, agisco per conto del negozio e '
+                          'ho letto l\'informativa privacy. Nome, indirizzo, '
+                          'telefono e foto del negozio saranno visibili a '
+                          'tutti gli utenti di Jampa.'
+                    : 'Ho almeno $_eta anni e ho letto l\'informativa privacy',
+              ),
+            ),
+            if (widget.ruolo == 'utente')
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _promozioni,
+                onChanged: (v) => setState(() => _promozioni = v == true),
+                title: const Text(
+                  'Voglio ricevere notifiche con le offerte dei negozi vicino '
+                  'a me, scelte in base alla mia posizione e alle categorie '
+                  'che preferisco (facoltativo)',
+                ),
+                subtitle: const Text(
+                  'Puoi cambiare idea quando vuoi dal Profilo',
+                ),
+              ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => apriInformativa(context),
+                child: const Text('Leggi l\'informativa privacy'),
+              ),
+            ),
+          ],
           const SizedBox(height: 24),
           FilledButton(
             onPressed: _attendi ? null : _invia,

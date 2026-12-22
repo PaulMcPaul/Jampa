@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
 import '../posizione.dart';
+import '../privacy.dart';
 import '../push.dart';
 import 'accesso.dart';
 import 'foto.dart';
@@ -31,7 +32,23 @@ class _UtentePageState extends State<UtentePage> {
           .select('notifiche')
           .eq('utente_id', db.auth.currentUser!.id)
           .maybeSingle();
-      if (pref != null && pref['notifiche'] == false) return;
+      if (pref == null || pref['notifiche'] == false) return;
+      if (!mounted) return;
+      if (!await avvisoPosizione(context)) {
+        // Senza posizione le promozioni vicine non funzionano: le spegniamo
+        // (e il database cancella subito la posizione salvata).
+        await db
+            .from('preferenze_utente')
+            .update({'notifiche': false})
+            .eq('utente_id', db.auth.currentUser!.id);
+        if (mounted) {
+          avviso(
+            context,
+            'Promozioni vicine spente. Le riaccendi dal Profilo.',
+          );
+        }
+        return;
+      }
       await Push.registra();
       await Posizione.avvia();
     } catch (e) {
@@ -45,7 +62,7 @@ class _UtentePageState extends State<UtentePage> {
     child: Scaffold(
       appBar: AppBar(
         title: const Text('Jampa'),
-        actions: const [EsciButton()],
+        actions: const [PrivacyButton(), EsciButton()],
         bottom: const TabBar(
           labelColor: Colors.white,
           unselectedLabelColor: Colors.white70,
@@ -376,10 +393,12 @@ class _PreferenzeState extends State<_Preferenze> {
           title: const Text('Ricevi notifiche'),
           subtitle: const Text(
             'Jampa usa la posizione anche con l\'app in secondo piano, '
-            'per avvisarti delle promozioni vicine.',
+            'per avvisarti delle promozioni vicine. Spegnendo, la posizione '
+            'salvata viene cancellata subito.',
           ),
           value: p['notifiche'] == true,
           onChanged: (v) async {
+            if (v && !await avvisoPosizione(context)) return;
             await _salva({'notifiche': v});
             try {
               if (v) {
@@ -387,6 +406,7 @@ class _PreferenzeState extends State<_Preferenze> {
                 await Posizione.avvia();
               } else {
                 await Posizione.ferma();
+                await Push.cancella();
               }
             } catch (e) {
               if (context.mounted) avviso(context, e);
