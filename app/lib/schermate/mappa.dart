@@ -10,8 +10,8 @@ import 'package:material_ui/material_ui.dart';
 import '../config.dart';
 
 /// Google Maps c'è solo nell'app Android: lì è gratuita. Nel browser servirebbe
-/// un'altra chiave, a pagamento oltre una certa soglia di aperture: per il
-/// segnaposto del negozio il sito usa OpenStreetMap ([_MappaWeb]).
+/// un'altra chiave, a pagamento oltre una certa soglia di aperture: il sito usa
+/// OpenStreetMap ([_NegoziWeb] e [_MappaWeb]).
 bool get mappaDisponibile =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
@@ -81,6 +81,16 @@ class _MappaNegoziState extends State<MappaNegozi> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, spazio) {
       _lato = spazio.biggest.shortestSide;
+      if (!mappaDisponibile) {
+        return _NegoziWeb(
+          centro: widget.centro,
+          raggioM: widget.raggioM,
+          zoom: _inquadratura.zoom,
+          negozi: widget.negozi,
+          descrizione: widget.descrizione,
+          onApri: widget.onApri,
+        );
+      }
       return GoogleMap(
         initialCameraPosition: _inquadratura,
         onMapCreated: (c) => _mappa = c,
@@ -117,6 +127,164 @@ class _MappaNegoziState extends State<MappaNegozi> {
   );
 }
 
+/// Mappa OpenStreetMap dei negozi trovati, per il sito. Toccando un segnaposto
+/// compare in basso la scheda del negozio.
+class _NegoziWeb extends StatefulWidget {
+  const _NegoziWeb({
+    required this.centro,
+    required this.raggioM,
+    required this.zoom,
+    required this.negozi,
+    required this.descrizione,
+    required this.onApri,
+  });
+  final LatLng centro;
+  final double raggioM;
+  final double zoom;
+  final List<Map<String, dynamic>> negozi;
+  final String Function(Map<String, dynamic> negozio) descrizione;
+  final void Function(String negozioId) onApri;
+
+  @override
+  State<_NegoziWeb> createState() => _NegoziWebState();
+}
+
+class _NegoziWebState extends State<_NegoziWeb> {
+  final _mappa = osm.MapController();
+  String? _scelto;
+
+  static ll.LatLng _ll(LatLng p) => ll.LatLng(p.latitude, p.longitude);
+
+  @override
+  void didUpdateWidget(_NegoziWeb prima) {
+    super.didUpdateWidget(prima);
+    if (prima.raggioM != widget.raggioM || prima.centro != widget.centro) {
+      _mappa.move(_ll(widget.centro), widget.zoom);
+    }
+  }
+
+  @override
+  void dispose() {
+    _mappa.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scelto = widget.negozi.where((n) => n['id'] == _scelto).firstOrNull;
+    return Stack(
+      children: [
+        osm.FlutterMap(
+          mapController: _mappa,
+          options: osm.MapOptions(
+            initialCenter: _ll(widget.centro),
+            initialZoom: widget.zoom,
+            minZoom: 3,
+            maxZoom: 19,
+            interactionOptions: const osm.InteractionOptions(
+              flags: osm.InteractiveFlag.all & ~osm.InteractiveFlag.rotate,
+            ),
+            onTap: (_, _) => setState(() => _scelto = null),
+          ),
+          children: [
+            _tasselli,
+            osm.CircleLayer(
+              circles: [
+                osm.CircleMarker(
+                  point: _ll(widget.centro),
+                  radius: widget.raggioM,
+                  useRadiusInMeter: true,
+                  borderStrokeWidth: 2,
+                  borderColor: const Color(jampaBlu),
+                  color: const Color(jampaBlu).withValues(alpha: 0.12),
+                ),
+                // Il puntino della propria posizione.
+                osm.CircleMarker(
+                  point: _ll(widget.centro),
+                  radius: 7,
+                  borderStrokeWidth: 3,
+                  borderColor: Colors.white,
+                  color: const Color(0xFF1A73E8),
+                ),
+              ],
+            ),
+            osm.MarkerLayer(
+              markers: [
+                for (final n in widget.negozi)
+                  osm.Marker(
+                    point: ll.LatLng(
+                      (n['lat'] as num).toDouble(),
+                      (n['lng'] as num).toDouble(),
+                    ),
+                    width: _segnapostoLargo,
+                    height: _segnapostoAlto,
+                    alignment: Alignment.topCenter,
+                    child: Semantics(
+                      button: true,
+                      label: n['nome'] as String,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          key: ValueKey('negozio-${n['id']}'),
+                          onTap: () =>
+                              setState(() => _scelto = n['id'] as String),
+                          child: Image.asset(
+                            _segnaposto,
+                            filterQuality: FilterQuality.medium,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            _attribuzione,
+          ],
+        ),
+        if (scelto != null)
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 28, // sopra la scritta di OpenStreetMap
+            child: Card(
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                title: Text(
+                  scelto['nome'] as String,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(widget.descrizione(scelto)),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => widget.onApri(scelto['id'] as String),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+final _tasselli = osm.TileLayer(
+  urlTemplate: mappaWebUrl,
+  userAgentPackageName: 'it.jampa.jampa',
+  maxNativeZoom: 19,
+);
+
+/// OpenStreetMap chiede che questa scritta si veda sempre.
+const _attribuzione = Align(
+  alignment: Alignment.bottomRight,
+  child: ColoredBox(
+    color: Colors.white70,
+    child: Padding(
+      padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      child: Text(
+        '© OpenStreetMap contributors',
+        style: TextStyle(fontSize: 11, color: Colors.black87),
+      ),
+    ),
+  ),
+);
+
 // ----------------------------------------------------------------- Posizione del negozio
 /// Mappa OpenStreetMap con un segnaposto, per il sito.
 class _MappaWeb extends StatelessWidget {
@@ -148,11 +316,7 @@ class _MappaWeb extends StatelessWidget {
       onTap: (_, p) => onTocca?.call(LatLng(p.latitude, p.longitude)),
     ),
     children: [
-      osm.TileLayer(
-        urlTemplate: mappaWebUrl,
-        userAgentPackageName: 'it.jampa.jampa',
-        maxNativeZoom: 19,
-      ),
+      _tasselli,
       osm.MarkerLayer(
         markers: [
           osm.Marker(
@@ -168,19 +332,7 @@ class _MappaWeb extends StatelessWidget {
           ),
         ],
       ),
-      const Align(
-        alignment: Alignment.bottomRight,
-        child: ColoredBox(
-          color: Colors.white70,
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            child: Text(
-              '© OpenStreetMap contributors',
-              style: TextStyle(fontSize: 11, color: Colors.black87),
-            ),
-          ),
-        ),
-      ),
+      _attribuzione,
     ],
   );
 }
