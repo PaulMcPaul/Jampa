@@ -435,37 +435,36 @@ class _NegoziViciniState extends State<NegoziVicini> {
           ],
         ),
       ),
-      if (mappaDisponibile)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(
-                      value: false,
-                      icon: Icon(Icons.list),
-                      label: Text('Elenco'),
-                    ),
-                    ButtonSegment(
-                      value: true,
-                      icon: Icon(Icons.map),
-                      label: Text('Mappa'),
-                    ),
-                  ],
-                  selected: {_mappa},
-                  onSelectionChanged: (s) => setState(() => _mappa = s.first),
-                ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.list),
+                    label: Text('Elenco'),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    icon: Icon(Icons.map),
+                    label: Text('Mappa'),
+                  ),
+                ],
+                selected: {_mappa},
+                onSelectionChanged: (s) => setState(() => _mappa = s.first),
               ),
-              IconButton(
-                tooltip: 'Aggiorna la mia posizione',
-                icon: const Icon(Icons.refresh),
-                onPressed: () => _cerca(nuovaPosizione: true),
-              ),
-            ],
-          ),
+            ),
+            IconButton(
+              tooltip: 'Aggiorna la mia posizione',
+              icon: const Icon(Icons.refresh),
+              onPressed: () => _cerca(nuovaPosizione: true),
+            ),
+          ],
         ),
+      ),
       // Senza posizione (es. permesso negato) resta l'elenco, che dice perché.
       if (_mappa && _pos != null) ...[
         if (_errore != null || (_negozi?.isEmpty ?? false))

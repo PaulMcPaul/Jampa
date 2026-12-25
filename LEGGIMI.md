@@ -16,7 +16,7 @@
 - `app/`: l'app Flutter (Android + browser). Istruzioni in `app/README.md`.
 
 ## Mappa e indirizzi nel sito
-Nell'app Android si usano Google Maps e la ricerca indirizzi del telefono. Nel sito, per la posizione del negozio, si usano i servizi pubblici gratuiti di OpenStreetMap, che hanno delle regole:
+Nell'app Android si usano Google Maps e la ricerca indirizzi del telefono. Nel sito, per la posizione del negozio e per la mappa dei negozi vicini (si carica solo se si preme «Mappa»), si usano i servizi pubblici gratuiti di OpenStreetMap, che hanno delle regole:
 - ricerca indirizzi (Nominatim, https://operations.osmfoundation.org/policies/nominatim/): al massimo 1 richiesta al secondo sommando tutti i visitatori, niente suggerimenti mentre si scrive, niente ricerche in blocco;
 - mappa (https://operations.osmfoundation.org/policies/tiles/): scritta "© OpenStreetMap contributors" sempre visibile, niente scaricamenti in blocco.
 

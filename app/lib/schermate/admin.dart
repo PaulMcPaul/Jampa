@@ -238,8 +238,11 @@ class _ImpostaValoreState extends State<_ImpostaValore> {
               Expanded(
                 child: TextField(
                   controller: _nota,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Motivo (facoltativo)',
+                    helperText: widget.etichetta == 'punti'
+                        ? 'Il cliente lo legge nel suo storico'
+                        : null,
                   ),
                 ),
               ),
