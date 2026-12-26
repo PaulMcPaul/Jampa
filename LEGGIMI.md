@@ -12,6 +12,7 @@
 - `supabase/11_play_store.sql`: regole di Google Play (posizione ad app chiusa, termini accettati, segnalazioni, blocco negozi). Già dentro `01_schema.sql`. Il file 10 non va rilanciato dopo l'11.
 - `supabase/12_promo_graduale.sql`: promozioni «sul momento» e «a tempo», con tetto di notifiche. Va lanciato dopo l'11 (che poi non va più rilanciato). Già dentro `01_schema.sql`.
 - `supabase/13_foto_premi.sql`: foto dei premi, caricate dal pannello amministratore. Già dentro `01_schema.sql`.
+- `supabase/14_elimina_foto.sql`: le foto eliminate da negozianti e clienti spariscono anche dallo spazio foto. Già dentro `01_schema.sql`.
 - `EMAIL.md`: mail di conferma account e password dimenticata, passi da fare in Supabase.
 - APK e versione web non sono nel repository: si compilano da `app/` (vedi `app/README.md`).
 - `app/`: l'app Flutter (Android + browser). Istruzioni in `app/README.md`.
