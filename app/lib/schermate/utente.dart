@@ -321,7 +321,8 @@ class _PuntiState extends State<_Punti> {
     try {
       final (saldo, premi, movimenti) = await (
         db.from('saldo_punti').select('punti').maybeSingle(),
-        db.from('premi').select('nome, punti').order('punti'),
+        // Tutte le colonne: così funziona anche se manca ancora «foto» (SQL 13).
+        db.from('premi').select().order('punti'),
         _leggi(0),
       ).wait;
       if (!mounted) return;
@@ -390,12 +391,7 @@ class _PuntiState extends State<_Punti> {
               const Text('In arrivo, non ancora richiedibili'),
             ],
             // Sempre con il lucchetto: i premi non si possono ancora ritirare.
-            for (final p in _premi)
-              ListTile(
-                title: Text(p['nome']),
-                trailing: Text('${p['punti']} punti'),
-                leading: const Icon(Icons.lock_outline),
-              ),
+            for (final p in _premi) RigaPremio(p),
             const SizedBox(height: 24),
             const Text(
               'Storico punti',
@@ -420,6 +416,37 @@ class _PuntiState extends State<_Punti> {
               ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Un premio con la sua foto intera, se c'è. Ancora con il lucchetto.
+class RigaPremio extends StatelessWidget {
+  const RigaPremio(this.premio, {super.key});
+  final Map<String, dynamic> premio;
+
+  @override
+  Widget build(BuildContext context) {
+    final foto = premio['foto'] as String?;
+    final riga = ListTile(
+      leading: const Icon(Icons.lock_outline),
+      title: Text(premio['nome']),
+      trailing: Text('${premio['punti']} punti'),
+    );
+    if (foto == null) return riga;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: Card(
+          margin: const EdgeInsets.only(top: 12),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [fotoOVuoto(foto, altezza: 220), riga],
+          ),
+        ),
       ),
     );
   }

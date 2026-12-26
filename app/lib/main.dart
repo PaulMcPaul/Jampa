@@ -89,11 +89,16 @@ String erroreAccesso(AuthException e) => switch (e.code) {
   _ => e.message,
 };
 
+String messaggioErrore(Object errore) => switch (errore) {
+  PostgrestException e => e.message,
+  AuthException e => erroreAccesso(e),
+  StorageException e => e.message,
+  _ => errore.toString(),
+};
+
 /// Mostra un messaggio in basso (anche gli errori del database, già in italiano).
 void avviso(BuildContext context, Object messaggio) {
-  var testo = messaggio.toString();
-  if (messaggio is PostgrestException) testo = messaggio.message;
-  if (messaggio is AuthException) testo = erroreAccesso(messaggio);
+  final testo = messaggioErrore(messaggio);
   // Solo l'ultimo messaggio: quelli vecchi in coda confondono.
   ScaffoldMessenger.of(context)
     ..clearSnackBars()
