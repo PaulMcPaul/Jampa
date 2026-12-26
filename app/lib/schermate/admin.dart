@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -6,6 +9,7 @@ import '../push.dart';
 import 'accesso.dart';
 import 'foto.dart';
 import 'negoziante.dart';
+import 'negozio.dart';
 
 /// Area amministratore: negozi, account e impostazioni.
 /// Le funzioni e le regole del database controllano che chi le usa sia admin.
@@ -238,8 +242,11 @@ class _ImpostaValoreState extends State<_ImpostaValore> {
               Expanded(
                 child: TextField(
                   controller: _nota,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Motivo (facoltativo)',
+                    helperText: widget.etichetta == 'punti'
+                        ? 'Il cliente lo legge nel suo storico'
+                        : null,
                   ),
                 ),
               ),
@@ -1307,72 +1314,12 @@ class _ImpostazioniState extends State<_Impostazioni> {
   }
 
   Future<void> _premio([Map<String, dynamic>? p]) async {
-    final nome = TextEditingController(text: p?['nome'] ?? '');
-    final punti = TextEditingController(text: p == null ? '' : '${p['punti']}');
-    var attivo = p?['attivo'] != false;
-    final esito = await showDialog<String>(
+    final fatto = await showDialog<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, aggiorna) => AlertDialog(
-          title: Text(p == null ? 'Nuovo premio' : 'Modifica premio'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nome,
-                decoration: const InputDecoration(labelText: 'Nome'),
-              ),
-              TextField(
-                controller: punti,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Punti'),
-              ),
-              SwitchListTile(
-                title: const Text('Visibile agli utenti'),
-                value: attivo,
-                onChanged: (v) => aggiorna(() => attivo = v),
-              ),
-            ],
-          ),
-          actions: [
-            if (p != null)
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, 'elimina'),
-                style: TextButton.styleFrom(foregroundColor: Colors.red),
-                child: const Text('Elimina'),
-              ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Annulla'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, 'salva'),
-              child: const Text('Salva'),
-            ),
-          ],
-        ),
-      ),
+      barrierDismissible: false,
+      builder: (_) => _SchedaPremio(p),
     );
-    if (esito == null) return;
-    try {
-      if (esito == 'elimina') {
-        await db.from('premi').delete().eq('id', p!['id']);
-      } else {
-        final n = int.tryParse(punti.text.trim());
-        if (nome.text.trim().isEmpty || n == null || n <= 0) {
-          throw 'Scrivi nome e punti (più di 0)';
-        }
-        final dati = {'nome': nome.text.trim(), 'punti': n, 'attivo': attivo};
-        if (p == null) {
-          await db.from('premi').insert(dati);
-        } else {
-          await db.from('premi').update(dati).eq('id', p['id']);
-        }
-      }
-      await _carica();
-    } catch (e) {
-      if (mounted) avviso(context, e);
-    }
+    if (fatto == true) await _carica();
   }
 
   @override
@@ -1418,14 +1365,213 @@ class _ImpostazioniState extends State<_Impostazioni> {
         ),
         for (final p in _premi)
           ListTile(
-            leading: Icon(
-              p['attivo'] == true ? Icons.card_giftcard : Icons.visibility_off,
-            ),
+            leading: p['foto'] == null
+                ? const SizedBox(width: 56, child: Icon(Icons.card_giftcard))
+                : fotoOVuoto(p['foto'], larghezza: 56, altezza: 56),
             title: Text(p['nome']),
+            subtitle: p['attivo'] == true
+                ? null
+                : const Text('Nascosto agli utenti'),
             trailing: Text('${p['punti']} punti'),
             onTap: () => _premio(p),
           ),
       ],
     ),
   );
+}
+
+/// Riquadro per creare o modificare un premio: foto, nome, punti, visibilità.
+/// Resta aperto se qualcosa va storto, così non si perde quanto scritto.
+class _SchedaPremio extends StatefulWidget {
+  const _SchedaPremio(this.premio);
+  final Map<String, dynamic>? premio;
+
+  @override
+  State<_SchedaPremio> createState() => _SchedaPremioState();
+}
+
+class _SchedaPremioState extends State<_SchedaPremio> {
+  late final _nome = TextEditingController(text: widget.premio?['nome'] ?? '');
+  late final _punti = TextEditingController(
+    text: '${widget.premio?['punti'] ?? ''}',
+  );
+  late bool _attivo = widget.premio?['attivo'] != false;
+
+  /// Foto già salvata; diventa null se l'amministratore la toglie.
+  late String? _foto = widget.premio?['foto'];
+  XFile? _nuova;
+  Uint8List? _anteprima;
+  bool _occupato = false;
+  String? _errore;
+
+  @override
+  void dispose() {
+    _nome.dispose();
+    _punti.dispose();
+    super.dispose();
+  }
+
+  Future<void> _scegli() async {
+    try {
+      final f = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
+      if (f == null) return;
+      final byte = await f.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _nuova = f;
+        _anteprima = byte;
+        _errore = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _errore = messaggioErrore(e));
+    }
+  }
+
+  Future<void> _esegui(Future<void> Function() azione) async {
+    setState(() {
+      _occupato = true;
+      _errore = null;
+    });
+    try {
+      await azione();
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _occupato = false;
+          _errore = messaggioErrore(e);
+        });
+      }
+    }
+  }
+
+  Future<void> _salva() => _esegui(() async {
+    final n = int.tryParse(_punti.text.trim());
+    if (_nome.text.trim().isEmpty || n == null || n <= 0) {
+      throw 'Scrivi nome e punti (più di 0)';
+    }
+    final p = widget.premio;
+    final vecchia = p?['foto'] as String?;
+    final caricata = _nuova == null ? null : await caricaFoto(_nuova!);
+    final foto = caricata ?? _foto;
+    final dati = {
+      'nome': _nome.text.trim(),
+      'punti': n,
+      'attivo': _attivo,
+      if (foto != vecchia) 'foto': foto,
+    };
+    try {
+      if (p == null) {
+        await db.from('premi').insert(dati);
+      } else {
+        await db.from('premi').update(dati).eq('id', p['id']);
+      }
+    } catch (_) {
+      if (caricata != null) await _togliFile(caricata);
+      rethrow;
+    }
+    if (vecchia != null && foto != vecchia) await _togliFile(vecchia);
+  });
+
+  Future<void> _elimina() => _esegui(() async {
+    final p = widget.premio!;
+    await db.from('premi').delete().eq('id', p['id']);
+    if (p['foto'] != null) await _togliFile(p['foto']);
+  });
+
+  /// Il premio è già a posto: se il file resta nello spazio foto non è un
+  /// errore da mostrare.
+  Future<void> _togliFile(String percorso) async {
+    try {
+      await _togliFoto([percorso]);
+    } catch (e) {
+      debugPrint('Foto del premio non eliminata: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final conFoto = _anteprima != null || _foto != null;
+    return AlertDialog(
+      scrollable: true,
+      title: Text(widget.premio == null ? 'Nuovo premio' : 'Modifica premio'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_anteprima != null)
+            Container(
+              height: 180,
+              color: Colors.white,
+              child: Image.memory(_anteprima!, fit: BoxFit.contain),
+            )
+          else if (_foto != null)
+            fotoOVuoto(_foto, altezza: 180),
+          Wrap(
+            alignment: WrapAlignment.center,
+            children: [
+              TextButton.icon(
+                onPressed: _occupato ? null : _scegli,
+                icon: const Icon(Icons.add_a_photo),
+                label: Text(conFoto ? 'Cambia foto' : 'Aggiungi una foto'),
+              ),
+              if (conFoto)
+                TextButton.icon(
+                  onPressed: _occupato
+                      ? null
+                      : () => setState(() {
+                          _nuova = null;
+                          _anteprima = null;
+                          _foto = null;
+                        }),
+                  icon: const Icon(Icons.close),
+                  label: const Text('Togli foto'),
+                ),
+            ],
+          ),
+          TextField(
+            controller: _nome,
+            decoration: const InputDecoration(labelText: 'Nome'),
+          ),
+          TextField(
+            controller: _punti,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Punti'),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Visibile agli utenti'),
+            value: _attivo,
+            onChanged: (v) => setState(() => _attivo = v),
+          ),
+          if (_errore != null)
+            Text(
+              _errore!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          if (_occupato) const LinearProgressIndicator(),
+        ],
+      ),
+      actions: [
+        if (widget.premio != null)
+          TextButton(
+            onPressed: _occupato ? null : _elimina,
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Elimina'),
+          ),
+        TextButton(
+          onPressed: _occupato ? null : () => Navigator.pop(context),
+          child: const Text('Annulla'),
+        ),
+        FilledButton(
+          onPressed: _occupato ? null : _salva,
+          child: const Text('Salva'),
+        ),
+      ],
+    );
+  }
 }

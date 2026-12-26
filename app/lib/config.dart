@@ -12,9 +12,9 @@ const supabaseKey = String.fromEnvironment(
   defaultValue: 'sb_publishable_iaraCqHvEkv1BevrMMMD7Q_pjt32c1r',
 );
 
-/// Nel sito: ricerca degli indirizzi e mappa per il segnaposto del negozio
-/// (OpenStreetMap). Si possono cambiare con --dart-define se un domani si
-/// passa a un fornitore a pagamento.
+/// Nel sito: ricerca degli indirizzi e mappe (segnaposto del negozio e negozi
+/// vicini) di OpenStreetMap. Si possono cambiare con --dart-define se un domani
+/// si passa a un fornitore a pagamento.
 const nominatimUrl = String.fromEnvironment(
   'NOMINATIM_URL',
   defaultValue: 'https://nominatim.openstreetmap.org',

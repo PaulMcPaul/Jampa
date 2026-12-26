@@ -18,7 +18,7 @@ select 'funzioni', count(*), 50 from pg_proc p join pg_namespace n on n.oid = p.
 union all
 select 'regole di sicurezza', count(*), 46 from pg_policies where schemaname = 'public'
 union all
-select 'regole foto', count(*), 4 from pg_policies where schemaname = 'storage' and policyname like 'foto_%'
+select 'regole foto', count(*), 5 from pg_policies where schemaname = 'storage' and policyname like 'foto_%'
 union all
 select 'trigger', count(*), 6 from pg_trigger where tgname in ('alla_registrazione','cambio_ruolo','crediti_benvenuto','solo_negozianti','cambio_consenso','promozione_eliminata')
 union all

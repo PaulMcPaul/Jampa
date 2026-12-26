@@ -11,12 +11,13 @@
 - `supabase/09_permessi_server.sql`: permessi per le funzioni del server. Già dentro `01_schema.sql`.
 - `supabase/11_play_store.sql`: regole di Google Play (posizione ad app chiusa, termini accettati, segnalazioni, blocco negozi). Già dentro `01_schema.sql`. Il file 10 non va rilanciato dopo l'11.
 - `supabase/12_promo_graduale.sql`: promozioni «sul momento» e «a tempo», con tetto di notifiche. Va lanciato dopo l'11 (che poi non va più rilanciato). Già dentro `01_schema.sql`.
+- `supabase/13_foto_premi.sql`: foto dei premi, caricate dal pannello amministratore. Già dentro `01_schema.sql`.
 - `EMAIL.md`: mail di conferma account e password dimenticata, passi da fare in Supabase.
 - APK e versione web non sono nel repository: si compilano da `app/` (vedi `app/README.md`).
 - `app/`: l'app Flutter (Android + browser). Istruzioni in `app/README.md`.
 
 ## Mappa e indirizzi nel sito
-Nell'app Android si usano Google Maps e la ricerca indirizzi del telefono. Nel sito, per la posizione del negozio, si usano i servizi pubblici gratuiti di OpenStreetMap, che hanno delle regole:
+Nell'app Android si usano Google Maps e la ricerca indirizzi del telefono. Nel sito, per la posizione del negozio e per la mappa dei negozi vicini (si carica solo se si preme «Mappa»), si usano i servizi pubblici gratuiti di OpenStreetMap, che hanno delle regole:
 - ricerca indirizzi (Nominatim, https://operations.osmfoundation.org/policies/nominatim/): al massimo 1 richiesta al secondo sommando tutti i visitatori, niente suggerimenti mentre si scrive, niente ricerche in blocco;
 - mappa (https://operations.osmfoundation.org/policies/tiles/): scritta "© OpenStreetMap contributors" sempre visibile, niente scaricamenti in blocco.
 

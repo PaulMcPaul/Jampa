@@ -283,50 +283,213 @@ class _RicevuteState extends State<_Ricevute> {
 }
 
 // ----------------------------------------------------------------- Punti
-class _Punti extends StatelessWidget {
+class _Punti extends StatefulWidget {
   const _Punti();
 
   @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: Future.wait([
-      db.from('saldo_punti').select('punti').maybeSingle(),
-      db.from('premi').select('nome, punti').order('punti'),
-    ]),
-    builder: (context, snap) {
-      if (!snap.hasData) {
-        return const Center(child: CircularProgressIndicator());
-      }
-      final saldo = (snap.data![0] as Map?)?['punti'] ?? 0;
-      final premi = snap.data![1] as List;
-      return ListView(
+  State<_Punti> createState() => _PuntiState();
+}
+
+class _PuntiState extends State<_Punti> {
+  static const _pagina = 30;
+  int? _saldo;
+  List<Map<String, dynamic>> _premi = [];
+  List<Map<String, dynamic>> _movimenti = [];
+  bool _altri = false; // ci sono movimenti più vecchi da caricare
+  bool _occupato = false;
+  Object? _errore;
+
+  @override
+  void initState() {
+    super.initState();
+    _carica();
+  }
+
+  /// Una riga in più della pagina serve solo a sapere se ce ne sono altre.
+  Future<List<Map<String, dynamic>>> _leggi(int da) => db
+      .from('movimenti_punti')
+      .select(
+        'id, punti, motivo, creato_il, '
+        'notifiche(promozioni(titolo, negozi(nome)))',
+      )
+      .eq('utente_id', db.auth.currentUser!.id)
+      .order('creato_il', ascending: false)
+      .order('id')
+      .range(da, da + _pagina);
+
+  Future<void> _carica() async {
+    try {
+      final (saldo, premi, movimenti) = await (
+        db.from('saldo_punti').select('punti').maybeSingle(),
+        // Tutte le colonne: così funziona anche se manca ancora «foto» (SQL 13).
+        db.from('premi').select().order('punti'),
+        _leggi(0),
+      ).wait;
+      if (!mounted) return;
+      setState(() {
+        _errore = null;
+        _saldo = (saldo?['punti'] as int?) ?? 0;
+        _premi = premi;
+        _altri = movimenti.length > _pagina;
+        _movimenti = movimenti.take(_pagina).toList();
+      });
+    } catch (e) {
+      if (mounted) setState(() => _errore = e);
+    }
+  }
+
+  Future<void> _caricaAltri() async {
+    setState(() => _occupato = true);
+    try {
+      final r = await _leggi(_movimenti.length);
+      if (!mounted) return;
+      setState(() {
+        _altri = r.length > _pagina;
+        _movimenti = [..._movimenti, ...r.take(_pagina)];
+      });
+    } catch (e) {
+      if (mounted) avviso(context, e);
+    } finally {
+      if (mounted) setState(() => _occupato = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_saldo == null && _errore == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return RefreshIndicator(
+      onRefresh: _carica,
+      child: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          Text(
-            '$saldo punti',
-            style: const TextStyle(fontSize: 40, fontWeight: FontWeight.bold),
-          ),
-          const Text(
-            '1 punto quando apri una notifica (max 5 al giorno), 10 quando compri con il QR.',
-          ),
-          const SizedBox(height: 24),
-          if (premi.isNotEmpty) ...[
+          if (_errore != null) ...[
+            const Text('Non riesco a caricare i punti.'),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: _carica,
+                child: const Text('Riprova'),
+              ),
+            ),
+          ],
+          if (_saldo != null) ...[
+            Text(
+              '$_saldo punti',
+              style: const TextStyle(fontSize: 40, fontWeight: FontWeight.bold),
+            ),
             const Text(
-              'Premi',
+              '1 punto quando apri una notifica (max 5 al giorno), 10 quando compri con il QR.',
+            ),
+            const SizedBox(height: 24),
+            if (_premi.isNotEmpty) ...[
+              const Text(
+                'Premi',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const Text('In arrivo, non ancora richiedibili'),
+            ],
+            // Sempre con il lucchetto: i premi non si possono ancora ritirare.
+            for (final p in _premi) RigaPremio(p),
+            const SizedBox(height: 24),
+            const Text(
+              'Storico punti',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
-            const Text('In arrivo, non ancora richiedibili'),
+            if (_movimenti.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  'Ancora nessun punto. Apri una promozione per guadagnare il '
+                  'primo.',
+                ),
+              ),
+            for (final m in _movimenti) MovimentoPunti(m),
+            if (_altri)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: _occupato ? null : _caricaAltri,
+                  child: const Text('Mostra altri'),
+                ),
+              ),
           ],
-          // Sempre con il lucchetto: i premi non si possono ancora ritirare.
-          for (final p in premi)
-            ListTile(
-              title: Text(p['nome']),
-              trailing: Text('${p['punti']} punti'),
-              leading: const Icon(Icons.lock_outline),
-            ),
         ],
-      );
-    },
-  );
+      ),
+    );
+  }
+}
+
+/// Un premio con la sua foto intera, se c'è. Ancora con il lucchetto.
+class RigaPremio extends StatelessWidget {
+  const RigaPremio(this.premio, {super.key});
+  final Map<String, dynamic> premio;
+
+  @override
+  Widget build(BuildContext context) {
+    final foto = premio['foto'] as String?;
+    final riga = ListTile(
+      leading: const Icon(Icons.lock_outline),
+      title: Text(premio['nome']),
+      trailing: Text('${premio['punti']} punti'),
+    );
+    if (foto == null) return riga;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: Card(
+          margin: const EdgeInsets.only(top: 12),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [fotoOVuoto(foto, altezza: 220), riga],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Una riga dello storico punti: perché, dove, quando e quanti.
+class MovimentoPunti extends StatelessWidget {
+  const MovimentoPunti(this.movimento, {super.key});
+  final Map<String, dynamic> movimento;
+
+  @override
+  Widget build(BuildContext context) {
+    final punti = movimento['punti'] as int;
+    final motivo = movimento['motivo'] as String;
+    final (icona, titolo) = switch (motivo) {
+      'apertura' => (Icons.notifications_none, 'Promozione aperta'),
+      'acquisto' => (Icons.qr_code, 'Acquisto con il QR'),
+      'premio' => (Icons.card_giftcard, 'Premio'),
+      'correzione' => (Icons.edit_outlined, 'Correzione di Jampa'),
+      // Per le correzioni l'amministratore può scrivere il motivo.
+      _ => (Icons.edit_outlined, 'Correzione di Jampa: $motivo'),
+    };
+    // Mancano se la promozione è stata eliminata o il negozio è sospeso.
+    final promo = (movimento['notifiche'] as Map?)?['promozioni'] as Map?;
+    final dove = [
+      (promo?['negozi'] as Map?)?['nome'],
+      promo?['titolo'],
+    ].nonNulls.join(' · ');
+    final d = DateTime.parse(movimento['creato_il'] as String).toLocal();
+    final quando =
+        '${d.day}/${d.month}/${d.year}, '
+        '${d.hour}:${d.minute.toString().padLeft(2, '0')}';
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icona),
+      title: Text(titolo),
+      subtitle: Text(dove.isEmpty ? quando : '$dove\n$quando'),
+      trailing: Text(
+        punti > 0 ? '+$punti' : '$punti',
+        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+      ),
+    );
+  }
 }
 
 // ----------------------------------------------------------------- Preferenze
